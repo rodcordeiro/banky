@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "target": {
-    "repoKey": "banky.api",
-    "rootLabel": "D:\\projetos\\personal\\banky\\banky_api"
+    "repoKey": "local",
+    "rootLabel": "C:\\Users\\10001875\\projects\\personal\\projeto-banky\\banky_api"
   },
-  "builtAt": "2026-08-26T20:09:40.984Z",
-  "sourceFingerprint": "5c1c25a7320e9b82",
+  "builtAt": "2026-12-07T13:11:49.795Z",
+  "sourceFingerprint": "738dbd384050a059",
   "extractorId": "typescript-ast",
-  "extractorVersion": "0.1.0",
+  "extractorVersion": "0.1.1",
   "nodes": [
     {
       "id": "file:src/@types/pagination.d.ts#pagination.d.ts",
@@ -1145,7 +1145,7 @@
       "name": "CreateIndexes1719481422071",
       "location": {
         "file": "src/core/database/migrations/1719481422071-create_indexes.ts",
-        "line": 3
+        "line": 41
       },
       "language": "typescript"
     },
@@ -1155,7 +1155,7 @@
       "name": "up",
       "location": {
         "file": "src/core/database/migrations/1719481422071-create_indexes.ts",
-        "line": 4
+        "line": 42
       },
       "language": "typescript"
     },
@@ -1165,7 +1165,7 @@
       "name": "down",
       "location": {
         "file": "src/core/database/migrations/1719481422071-create_indexes.ts",
-        "line": 42
+        "line": 50
       },
       "language": "typescript"
     },
@@ -1686,6 +1686,86 @@
       "location": {
         "file": "src/core/database/migrations/1781278085296-feedback-auto-review-effective-alias.ts",
         "line": 121
+      },
+      "language": "typescript"
+    },
+    {
+      "id": "file:src/core/database/migrations/1781278085297-category_date_value_index.ts#1781278085297-category_date_value_index.ts",
+      "kind": "file",
+      "name": "1781278085297-category_date_value_index.ts",
+      "location": {
+        "file": "src/core/database/migrations/1781278085297-category_date_value_index.ts",
+        "line": 1
+      },
+      "language": "typescript"
+    },
+    {
+      "id": "class:src/core/database/migrations/1781278085297-category_date_value_index.ts#CategoryDateValueIndex1781278085297",
+      "kind": "class",
+      "name": "CategoryDateValueIndex1781278085297",
+      "location": {
+        "file": "src/core/database/migrations/1781278085297-category_date_value_index.ts",
+        "line": 11
+      },
+      "language": "typescript"
+    },
+    {
+      "id": "method:src/core/database/migrations/1781278085297-category_date_value_index.ts#up",
+      "kind": "method",
+      "name": "up",
+      "location": {
+        "file": "src/core/database/migrations/1781278085297-category_date_value_index.ts",
+        "line": 12
+      },
+      "language": "typescript"
+    },
+    {
+      "id": "method:src/core/database/migrations/1781278085297-category_date_value_index.ts#down",
+      "kind": "method",
+      "name": "down",
+      "location": {
+        "file": "src/core/database/migrations/1781278085297-category_date_value_index.ts",
+        "line": 20
+      },
+      "language": "typescript"
+    },
+    {
+      "id": "file:src/core/database/migrations/1781278085298-user_refresh_token_text.ts#1781278085298-user_refresh_token_text.ts",
+      "kind": "file",
+      "name": "1781278085298-user_refresh_token_text.ts",
+      "location": {
+        "file": "src/core/database/migrations/1781278085298-user_refresh_token_text.ts",
+        "line": 1
+      },
+      "language": "typescript"
+    },
+    {
+      "id": "class:src/core/database/migrations/1781278085298-user_refresh_token_text.ts#UserRefreshTokenText1781278085298",
+      "kind": "class",
+      "name": "UserRefreshTokenText1781278085298",
+      "location": {
+        "file": "src/core/database/migrations/1781278085298-user_refresh_token_text.ts",
+        "line": 11
+      },
+      "language": "typescript"
+    },
+    {
+      "id": "method:src/core/database/migrations/1781278085298-user_refresh_token_text.ts#up",
+      "kind": "method",
+      "name": "up",
+      "location": {
+        "file": "src/core/database/migrations/1781278085298-user_refresh_token_text.ts",
+        "line": 12
+      },
+      "language": "typescript"
+    },
+    {
+      "id": "method:src/core/database/migrations/1781278085298-user_refresh_token_text.ts#down",
+      "kind": "method",
+      "name": "down",
+      "location": {
+        "file": "src/core/database/migrations/1781278085298-user_refresh_token_text.ts",
+        "line": 21
       },
       "language": "typescript"
     },
@@ -6615,7 +6695,7 @@
       "name": "payCreditcart",
       "location": {
         "file": "src/modules/transactions/services/transactions.service.ts",
-        "line": 184
+        "line": 190
       },
       "language": "typescript"
     },
@@ -7768,7 +7848,7 @@
       "provenance": "EXTRACTED",
       "evidence": {
         "file": "src/core/database/migrations/1719481422071-create_indexes.ts",
-        "line": 3
+        "line": 41
       }
     },
     {
@@ -7778,7 +7858,7 @@
       "provenance": "EXTRACTED",
       "evidence": {
         "file": "src/core/database/migrations/1719481422071-create_indexes.ts",
-        "line": 4
+        "line": 42
       }
     },
     {
@@ -7788,7 +7868,7 @@
       "provenance": "EXTRACTED",
       "evidence": {
         "file": "src/core/database/migrations/1719481422071-create_indexes.ts",
-        "line": 42
+        "line": 50
       }
     },
     {
@@ -8179,6 +8259,66 @@
       "evidence": {
         "file": "src/core/database/migrations/1781278085296-feedback-auto-review-effective-alias.ts",
         "line": 121
+      }
+    },
+    {
+      "from": "file:src/core/database/migrations/1781278085297-category_date_value_index.ts#1781278085297-category_date_value_index.ts",
+      "to": "class:src/core/database/migrations/1781278085297-category_date_value_index.ts#CategoryDateValueIndex1781278085297",
+      "kind": "contains",
+      "provenance": "EXTRACTED",
+      "evidence": {
+        "file": "src/core/database/migrations/1781278085297-category_date_value_index.ts",
+        "line": 11
+      }
+    },
+    {
+      "from": "class:src/core/database/migrations/1781278085297-category_date_value_index.ts#CategoryDateValueIndex1781278085297",
+      "to": "method:src/core/database/migrations/1781278085297-category_date_value_index.ts#up",
+      "kind": "method",
+      "provenance": "EXTRACTED",
+      "evidence": {
+        "file": "src/core/database/migrations/1781278085297-category_date_value_index.ts",
+        "line": 12
+      }
+    },
+    {
+      "from": "class:src/core/database/migrations/1781278085297-category_date_value_index.ts#CategoryDateValueIndex1781278085297",
+      "to": "method:src/core/database/migrations/1781278085297-category_date_value_index.ts#down",
+      "kind": "method",
+      "provenance": "EXTRACTED",
+      "evidence": {
+        "file": "src/core/database/migrations/1781278085297-category_date_value_index.ts",
+        "line": 20
+      }
+    },
+    {
+      "from": "file:src/core/database/migrations/1781278085298-user_refresh_token_text.ts#1781278085298-user_refresh_token_text.ts",
+      "to": "class:src/core/database/migrations/1781278085298-user_refresh_token_text.ts#UserRefreshTokenText1781278085298",
+      "kind": "contains",
+      "provenance": "EXTRACTED",
+      "evidence": {
+        "file": "src/core/database/migrations/1781278085298-user_refresh_token_text.ts",
+        "line": 11
+      }
+    },
+    {
+      "from": "class:src/core/database/migrations/1781278085298-user_refresh_token_text.ts#UserRefreshTokenText1781278085298",
+      "to": "method:src/core/database/migrations/1781278085298-user_refresh_token_text.ts#up",
+      "kind": "method",
+      "provenance": "EXTRACTED",
+      "evidence": {
+        "file": "src/core/database/migrations/1781278085298-user_refresh_token_text.ts",
+        "line": 12
+      }
+    },
+    {
+      "from": "class:src/core/database/migrations/1781278085298-user_refresh_token_text.ts#UserRefreshTokenText1781278085298",
+      "to": "method:src/core/database/migrations/1781278085298-user_refresh_token_text.ts#down",
+      "kind": "method",
+      "provenance": "EXTRACTED",
+      "evidence": {
+        "file": "src/core/database/migrations/1781278085298-user_refresh_token_text.ts",
+        "line": 21
       }
     },
     {
@@ -13838,7 +13978,7 @@
       "provenance": "EXTRACTED",
       "evidence": {
         "file": "src/modules/transactions/services/transactions.service.ts",
-        "line": 184
+        "line": 190
       }
     },
     {
@@ -14193,7 +14333,7 @@
     },
     {
       "from": "method:src/modules/nlp/controllers/nlp.controller.ts#autoReviewPromotionPolicyReassessment",
-      "to": "method:src/modules/nlp/services/feedback-auto-review-learning-reassessment.service.ts#buildReassessment",
+      "to": "method:src/modules/nlp/services/feedback-auto-review-promotion-policy-reassessment.service.ts#buildReassessment",
       "kind": "calls",
       "provenance": "EXTRACTED",
       "evidence": {
@@ -14402,16 +14542,6 @@
       }
     },
     {
-      "from": "method:src/modules/nlp/services/feedback-auto-review-comparative-replay.service.ts#buildComparativeReplay",
-      "to": "method:src/modules/nlp/services/feedback-auto-review-promotion.service.ts#toPromotionCandidate",
-      "kind": "calls",
-      "provenance": "EXTRACTED",
-      "evidence": {
-        "file": "src/modules/nlp/services/feedback-auto-review-comparative-replay.service.ts",
-        "line": 77
-      }
-    },
-    {
       "from": "method:src/modules/nlp/services/feedback-auto-review-learning-reassessment.service.ts#buildReassessment",
       "to": "method:src/modules/nlp/services/feedback-auto-review-learning.service.ts#buildLearningLoopReport",
       "kind": "calls",
@@ -14452,46 +14582,6 @@
       }
     },
     {
-      "from": "method:src/modules/nlp/services/feedback-auto-review-learning-reassessment.service.ts#buildBeforeAfter",
-      "to": "method:src/modules/nlp/services/feedback-auto-review-learning.service.ts#ratio",
-      "kind": "calls",
-      "provenance": "EXTRACTED",
-      "evidence": {
-        "file": "src/modules/nlp/services/feedback-auto-review-learning-reassessment.service.ts",
-        "line": 334
-      }
-    },
-    {
-      "from": "method:src/modules/nlp/services/feedback-auto-review-learning-reassessment.service.ts#buildBeforeAfter",
-      "to": "method:src/modules/nlp/services/feedback-auto-review-learning.service.ts#ratio",
-      "kind": "calls",
-      "provenance": "EXTRACTED",
-      "evidence": {
-        "file": "src/modules/nlp/services/feedback-auto-review-learning-reassessment.service.ts",
-        "line": 353
-      }
-    },
-    {
-      "from": "method:src/modules/nlp/services/feedback-auto-review-learning-reassessment.service.ts#buildBeforeAfter",
-      "to": "method:src/modules/nlp/services/feedback-auto-review-learning.service.ts#ratio",
-      "kind": "calls",
-      "provenance": "EXTRACTED",
-      "evidence": {
-        "file": "src/modules/nlp/services/feedback-auto-review-learning-reassessment.service.ts",
-        "line": 358
-      }
-    },
-    {
-      "from": "method:src/modules/nlp/services/feedback-auto-review-learning-reassessment.service.ts#toBucket",
-      "to": "method:src/modules/nlp/services/feedback-auto-review-learning.service.ts#ratio",
-      "kind": "calls",
-      "provenance": "EXTRACTED",
-      "evidence": {
-        "file": "src/modules/nlp/services/feedback-auto-review-learning-reassessment.service.ts",
-        "line": 524
-      }
-    },
-    {
       "from": "method:src/modules/nlp/services/feedback-auto-review-promotion-policy-reassessment.service.ts#buildReassessment",
       "to": "method:src/modules/nlp/services/feedback-auto-review-quality.service.ts#buildQualityMetrics",
       "kind": "calls",
@@ -14499,26 +14589,6 @@
       "evidence": {
         "file": "src/modules/nlp/services/feedback-auto-review-promotion-policy-reassessment.service.ts",
         "line": 36
-      }
-    },
-    {
-      "from": "method:src/modules/nlp/services/feedback-auto-review-promotion-policy-reassessment.service.ts#aggregateBands",
-      "to": "method:src/modules/nlp/services/feedback-auto-review-quality.service.ts#rate",
-      "kind": "calls",
-      "provenance": "EXTRACTED",
-      "evidence": {
-        "file": "src/modules/nlp/services/feedback-auto-review-promotion-policy-reassessment.service.ts",
-        "line": 140
-      }
-    },
-    {
-      "from": "method:src/modules/nlp/services/feedback-auto-review-promotion-policy-reassessment.service.ts#aggregateBands",
-      "to": "method:src/modules/nlp/services/feedback-auto-review-quality.service.ts#rate",
-      "kind": "calls",
-      "provenance": "EXTRACTED",
-      "evidence": {
-        "file": "src/modules/nlp/services/feedback-auto-review-promotion-policy-reassessment.service.ts",
-        "line": 141
       }
     },
     {
@@ -14625,7 +14695,7 @@
       "from": "method:src/modules/nlp/services/feedback-auto-review-shadow.service.ts#parseJson",
       "to": "method:src/modules/nlp/services/nlp.service.ts#parse",
       "kind": "calls",
-      "provenance": "EXTRACTED",
+      "provenance": "AMBIGUOUS",
       "evidence": {
         "file": "src/modules/nlp/services/feedback-auto-review-shadow.service.ts",
         "line": 528
@@ -14645,7 +14715,7 @@
       "from": "method:src/modules/parameters/controllers/parameters.controller.ts#index",
       "to": "method:src/modules/parameters/services/parameters.service.ts#findAll",
       "kind": "calls",
-      "provenance": "EXTRACTED",
+      "provenance": "AMBIGUOUS",
       "evidence": {
         "file": "src/modules/parameters/controllers/parameters.controller.ts",
         "line": 42
@@ -14655,7 +14725,7 @@
       "from": "method:src/modules/parameters/controllers/parameters.controller.ts#view",
       "to": "method:src/modules/parameters/services/parameters.service.ts#findOneBy",
       "kind": "calls",
-      "provenance": "EXTRACTED",
+      "provenance": "AMBIGUOUS",
       "evidence": {
         "file": "src/modules/parameters/controllers/parameters.controller.ts",
         "line": 47
@@ -14675,7 +14745,7 @@
       "from": "method:src/modules/parameters/controllers/parameters.controller.ts#create",
       "to": "method:src/modules/parameters/services/parameters.service.ts#store",
       "kind": "calls",
-      "provenance": "EXTRACTED",
+      "provenance": "AMBIGUOUS",
       "evidence": {
         "file": "src/modules/parameters/controllers/parameters.controller.ts",
         "line": 62
@@ -14685,7 +14755,7 @@
       "from": "method:src/modules/parameters/controllers/parameters.controller.ts#createValue",
       "to": "method:src/modules/parameters/services/parameters.service.ts#store",
       "kind": "calls",
-      "provenance": "EXTRACTED",
+      "provenance": "AMBIGUOUS",
       "evidence": {
         "file": "src/modules/parameters/controllers/parameters.controller.ts",
         "line": 69
@@ -14695,7 +14765,7 @@
       "from": "method:src/modules/parameters/controllers/parameters.controller.ts#update",
       "to": "method:src/modules/parameters/services/parameters.service.ts#update",
       "kind": "calls",
-      "provenance": "EXTRACTED",
+      "provenance": "AMBIGUOUS",
       "evidence": {
         "file": "src/modules/parameters/controllers/parameters.controller.ts",
         "line": 78
@@ -14705,7 +14775,7 @@
       "from": "method:src/modules/parameters/controllers/parameters.controller.ts#updateValue",
       "to": "method:src/modules/parameters/services/parameters.service.ts#update",
       "kind": "calls",
-      "provenance": "EXTRACTED",
+      "provenance": "AMBIGUOUS",
       "evidence": {
         "file": "src/modules/parameters/controllers/parameters.controller.ts",
         "line": 86
@@ -14715,7 +14785,7 @@
       "from": "method:src/modules/parameters/controllers/parameters.controller.ts#remove",
       "to": "method:src/modules/parameters/services/parameters.service.ts#destroy",
       "kind": "calls",
-      "provenance": "EXTRACTED",
+      "provenance": "AMBIGUOUS",
       "evidence": {
         "file": "src/modules/parameters/controllers/parameters.controller.ts",
         "line": 92
@@ -14725,7 +14795,7 @@
       "from": "method:src/modules/parameters/controllers/parameters.controller.ts#removeValue",
       "to": "method:src/modules/parameters/services/parameters.service.ts#destroy",
       "kind": "calls",
-      "provenance": "EXTRACTED",
+      "provenance": "AMBIGUOUS",
       "evidence": {
         "file": "src/modules/parameters/controllers/parameters.controller.ts",
         "line": 97
@@ -14783,7 +14853,7 @@
     }
   ],
   "stats": {
-    "nodeCount": 689,
-    "edgeCount": 788
+    "nodeCount": 697,
+    "edgeCount": 787
   }
 }
