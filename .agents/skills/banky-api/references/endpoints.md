@@ -229,7 +229,9 @@ Por id. **Sem verificação de ownership.**
 
 **Erros:** `404` para conta ou categoria indisponível ao titular. Se o cliente enviar `id`, repetir o mesmo lançamento retorna `201` com o ID original sem ajustar o saldo novamente. Reutilizar um ID para dados diferentes retorna `409`.
 
-**Confirmação idempotente:** enviar o cabeçalho opcional `Idempotency-Key` com um UUID estável para a mesma operação. A chave é vinculada ao titular autenticado. Repetir a mesma chave com o mesmo corpo devolve a resposta original, mesmo após editar o lançamento. Reutilizar a chave com dados diferentes retorna `409`. Uma chave malformada retorna `400`. Falhas definitivas de conta, categoria ou conflito de ID são lembradas para a mesma chave. Mantenha a chave se perder a resposta.
+**Confirmação idempotente:** enviar o cabeçalho opcional `Idempotency-Key` com um UUID estável para a mesma operação. Com a chave, o `201` devolve apenas o recibo `{ "id": "<id>" }`. Repetir a chave e o mesmo corpo com o mesmo titular devolve o recibo original, mesmo após editar o lançamento. Reutilizar a chave com dados diferentes retorna `409`. Uma chave malformada retorna `400`. Mantenha a chave se perder a resposta.
+
+Uma confirmação com chave exige uma descrição com conteúdo de até 255 caracteres, valor positivo e finito e data civil `AAAA-MM-DD` entre `1970-01-02` e `2038-01-19` inclusive. A gravação usa meia-noite UTC no `TIMESTAMP` MySQL. Dados que excedam esses limites ou que causem overflow de saldo resultam em falha definitiva `400`. As falhas definitivas e o recibo permanecem vinculados à mesma chave.
 
 **Direção da prévia:** clientes com prévia podem enviar `expectedDirection` com `credit` ou `debit`. A rota retorna `409` se a categoria for interna ou se sua direção divergir da prévia.
 
@@ -238,7 +240,7 @@ Por id. **Sem verificação de ownership.**
 Consulta a confirmação usando o UUID enviado no cabeçalho `Idempotency-Key`. A resposta `200` tem um dos formatos abaixo.
 
 - `{ "status": "completed", "transactionId": "<id>" }` identifica o lançamento gravado.
-- `{ "status": "failed", "httpStatus": 404 }` informa falha definitiva do POST. O status original é `404` ou `409`.
+- `{ "status": "failed", "httpStatus": 404 }` informa falha definitiva do POST. O status original pode ser `400`, `404` ou `409`.
 - `{ "status": "indeterminate" }` indica que não há resultado visível para o titular. Também cobre operações ainda em andamento e chaves de outros titulares.
 
 UUID malformado retorna `400`. A consulta não cria um lançamento. Um resultado indeterminado por si só não permite concluir que a operação original falhou.

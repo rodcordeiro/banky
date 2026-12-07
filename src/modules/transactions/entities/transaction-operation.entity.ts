@@ -1,5 +1,4 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
-import { TransactionsEntity } from './transactions.entity';
 
 export type TransactionOperationFailure = {
   status: number;
@@ -17,8 +16,13 @@ export class TransactionOperationEntity {
   @Column({ type: 'char', length: 64 })
   fingerprint: string;
 
-  @Column({ type: 'simple-json', nullable: true })
-  result: TransactionsEntity | null;
+  @Column({
+    name: 'transaction_id',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  transactionId: string | null;
 
   @Column({ type: 'simple-json', nullable: true })
   failure: TransactionOperationFailure | null;

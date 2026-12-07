@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   HttpException,
   Inject,
@@ -7,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { EntityManager, FindManyOptions, MoreThan, Repository } from 'typeorm';
 import { createHash, randomUUID } from 'crypto';
+import { z } from 'zod';
 
 import { BaseService } from '@/common/services/base.service';
 import { AccountsService } from '@/modules/accounts/services/accounts.service';
@@ -27,10 +29,15 @@ import { CreateTransferTransactionDTO } from '../dto/transfer.dto';
 import { CreditPaymentTransactionDTO } from '../dto/credit.dto';
 
 type TransactionRegistration = CreateTransactionDTO & { owner: string };
+type RegistrationReceipt = Pick<TransactionsEntity, 'id'>;
 type TransactionOperationResult =
   | { status: 'completed'; transactionId: string }
   | { status: 'failed'; httpStatus: number }
   | { status: 'indeterminate' };
+
+const keyedRegistrationDate = z.iso
+  .date()
+  .refine(date => date >= '1970-01-02' && date <= '2038-01-19');
 
 @Injectable()
 export class TransactionsService extends BaseService<TransactionsEntity> {
@@ -81,7 +88,15 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
   }
 
   /** Registers the transaction and applies its balance change in one commit. */
-  async store(data: TransactionRegistration, operationKey?: string) {
+  async store(data: TransactionRegistration): Promise<TransactionsEntity>;
+  async store(
+    data: TransactionRegistration,
+    operationKey: string,
+  ): Promise<RegistrationReceipt>;
+  async store(
+    data: TransactionRegistration,
+    operationKey?: string,
+  ): Promise<TransactionsEntity | RegistrationReceipt> {
     if (!operationKey) {
       return this._repository.manager.transaction(manager =>
         this.register(manager, data),
@@ -120,15 +135,42 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
             'Idempotency key belongs to different data',
           );
         }
-        if (previous.result) return { result: previous.result };
+        if (previous.transactionId) return { id: previous.transactionId };
         if (previous.failure) return { failure: previous.failure };
 
         let result: TransactionsEntity;
         try {
-          result = await this.register(manager, data);
+          if (
+            data.id !== undefined &&
+            (!data.id.trim() || Array.from(data.id).length > 255)
+          ) {
+            throw new BadRequestException(
+              'Transaction ID must contain 1 to 255 characters',
+            );
+          }
+          if (
+            !data.description.trim() ||
+            Array.from(data.description).length > 255
+          ) {
+            throw new BadRequestException(
+              'Description must contain 1 to 255 characters',
+            );
+          }
+          if (!keyedRegistrationDate.safeParse(data.date).success) {
+            throw new BadRequestException(
+              'Date must be YYYY-MM-DD from 1970-01-02 to 2038-01-19',
+            );
+          }
+          if (!Number.isFinite(data.value) || data.value <= 0) {
+            throw new BadRequestException(
+              'Value must be a positive finite amount',
+            );
+          }
+          result = await this.register(manager, data, true);
         } catch (error) {
           if (
             !(
+              error instanceof BadRequestException ||
               error instanceof NotFoundException ||
               error instanceof ConflictException
             )
@@ -142,15 +184,15 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
           await operations.update(operationId, { failure });
           return { failure };
         }
-        await operations.update(operationId, { result });
-        return { result };
+        await operations.update(operationId, { transactionId: result.id });
+        return { id: result.id };
       },
     );
 
     if (outcome.failure) {
       throw new HttpException(outcome.failure.response, outcome.failure.status);
     }
-    return outcome.result;
+    return { id: outcome.id };
   }
 
   /** Reads the outcome of the caller's registration without modifying it. */
@@ -162,8 +204,8 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
       .getRepository(TransactionOperationEntity)
       .findOneBy({ owner, operationKey });
 
-    if (operation?.result) {
-      return { status: 'completed', transactionId: operation.result.id };
+    if (operation?.transactionId) {
+      return { status: 'completed', transactionId: operation.transactionId };
     }
     if (operation?.failure) {
       return { status: 'failed', httpStatus: operation.failure.status };
@@ -175,6 +217,7 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
   private async register(
     manager: EntityManager,
     data: TransactionRegistration,
+    keyed = false,
   ) {
     const accounts = manager.getRepository(AccountsEntity);
     const account = await accounts
@@ -207,8 +250,19 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
       );
     }
 
+    const balance = account.ammount + data.value * (category.positive ? 1 : -1);
+    if (keyed && !Number.isFinite(balance)) {
+      throw new BadRequestException(
+        'Value exceeds the supported balance range',
+      );
+    }
+
     const transactions = manager.getRepository(TransactionsEntity);
-    const transaction = transactions.create(data);
+    const transaction = transactions.create({
+      ...data,
+      // MySQL TIMESTAMP accepts an explicit offset independently of the session time zone.
+      date: keyed ? `${data.date} 00:00:00+00:00` : data.date,
+    });
     try {
       await transactions.insert(transaction);
     } catch (error) {
@@ -242,7 +296,7 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
     }
 
     await accounts.update(account.id, {
-      ammount: account.ammount + data.value * (category.positive ? 1 : -1),
+      ammount: balance,
     });
     return transaction;
   }
@@ -392,10 +446,13 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
 }
 
 /** Tolerates MySQL timestamp values returned with second precision. */
-function sameTransactionDate(stored: string, submitted: string) {
+function sameTransactionDate(stored: string | Date, submitted: string) {
   if (stored === submitted) return true;
+  const legacyDate = /^\d{4}-\d{2}-\d{2}$/.test(submitted)
+    ? `${submitted}T00:00:00`
+    : submitted;
   return (
     Math.floor(new Date(stored).getTime() / 1000) ===
-    Math.floor(new Date(submitted).getTime() / 1000)
+    Math.floor(new Date(legacyDate).getTime() / 1000)
   );
 }

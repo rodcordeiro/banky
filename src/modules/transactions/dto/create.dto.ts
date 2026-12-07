@@ -26,16 +26,21 @@ export class CreateTransactionDTO extends createZodDto(
   @ApiProperty()
   account: string;
 
-  /** Transaction date */
-  @ApiProperty()
+  /** Civil date for keyed registrations. */
+  @ApiProperty({
+    description:
+      'Keyed registration uses YYYY-MM-DD from 1970-01-02 to 2038-01-19.',
+  })
   date: string;
 
   /** Transaction description */
   @ApiProperty()
   category: string;
 
-  /** Transaction description */
-  @ApiProperty()
+  /** Transaction amount. */
+  @ApiProperty({
+    description: 'Keyed registration requires a positive finite value.',
+  })
   value: number;
 
   /** Direction approved in an external client's transaction preview. */

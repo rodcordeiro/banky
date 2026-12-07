@@ -21,6 +21,7 @@ import { TransactionsService } from '@/modules/transactions/services/transaction
 import { UsersEntity } from '@/modules/users/entities/users.entity';
 import { PaginationService } from '@/core/paginate/paginate.service';
 import { TransactionOperations1781278085299 } from '@/core/database/migrations/1781278085299-transaction_operations';
+import { TransactionDate1720644096008 } from '@/core/database/migrations/1720644096008-transaction_date';
 import { EncryptUtils } from '@/common/utils/encrypt.util';
 
 // The suite creates and drops its own temporary schema on this test server.
@@ -75,6 +76,14 @@ describeMySql('POST /api/v1/transactions (MySQL)', () => {
       synchronize: true,
       migrations: [TransactionOperations1781278085299],
     }).initialize();
+    const fixture = source.createQueryRunner();
+    try {
+      // The entity declares a string, but production stores the date as TIMESTAMP.
+      await fixture.dropColumn('bk_tb_transactions', 'date');
+      await new TransactionDate1720644096008().up(fixture);
+    } finally {
+      await fixture.release();
+    }
     await source.runMigrations();
 
     const module = await Test.createTestingModule({
@@ -304,6 +313,7 @@ describeMySql('POST /api/v1/transactions (MySQL)', () => {
       post(credit, {}, operationKey).expect(201),
       post(credit, {}, operationKey).expect(201),
     ]);
+    expect(first.body).toEqual({ id: expect.any(String) });
     expect(concurrent.body).toEqual(first.body);
     expect(await transactions.count()).toBe(countBefore + 1);
     expect(await balance()).toBe(110);
@@ -331,7 +341,15 @@ describeMySql('POST /api/v1/transactions (MySQL)', () => {
       otherToken,
     ).expect(201);
     expect(second.body.id).not.toBe(first.body.id);
-    expect(second.body.owner).toBe(otherUser.id);
+    const secondEntry = await source
+      .getRepository(TransactionsEntity)
+      .createQueryBuilder('entry')
+      .where('entry.id = :id AND entry.owner = :owner', {
+        id: second.body.id,
+        owner: otherUser.id,
+      })
+      .getOne();
+    expect(secondEntry?.id).toBe(second.body.id);
     expect(await balance()).toBe(110);
   });
 
@@ -363,6 +381,53 @@ describeMySql('POST /api/v1/transactions (MySQL)', () => {
       201,
     );
     expect(await balance()).toBe(110);
+  });
+
+  it.each([
+    { date: '2038-01-20' },
+    { date: '1970-01-01' },
+    { date: '2026-12-07T00:00:00.000Z' },
+    { date: '2026-02-30' },
+    { description: ' ' },
+    { description: 'x'.repeat(256) },
+    { id: 'x'.repeat(256) },
+    { value: 0 },
+    { value: -10 },
+  ])(
+    'records invalid keyed data as a terminal failure: %j',
+    async overrides => {
+      const key = randomUUID();
+      const invalid = await post(credit, overrides, key).expect(400);
+      await post(credit, overrides, key).expect(400).expect(invalid.body);
+      await outcome(key)
+        .expect(200)
+        .expect({ status: 'failed', httpStatus: 400 });
+      expect(await balance()).toBe(100);
+    },
+  );
+
+  it.each(['1970-01-02', '2038-01-19'])(
+    'stores the supported boundary %s as UTC midnight in the migrated TIMESTAMP',
+    async date => {
+      const created = await post(credit, { date }, randomUUID()).expect(201);
+      const [entry] = await source.query(
+        'SELECT UNIX_TIMESTAMP(date) AS epoch FROM bk_tb_transactions WHERE id = ?',
+        [created.body.id],
+      );
+      expect(Number(entry.epoch)).toBe(Date.parse(`${date}T00:00:00Z`) / 1000);
+    },
+  );
+
+  it('records a terminal failure if a keyed amount would overflow the balance', async () => {
+    await source
+      .getRepository(AccountsEntity)
+      .update(account.id, { ammount: 1e308 });
+    const key = randomUUID();
+    await post(credit, { value: 1e308 }, key).expect(400);
+    await outcome(key)
+      .expect(200)
+      .expect({ status: 'failed', httpStatus: 400 });
+    expect(await balance()).toBe(1e308);
   });
 
   it('recovers the committed transaction when the original response was discarded', async () => {

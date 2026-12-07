@@ -17,7 +17,12 @@ export class TransactionOperations1781278085299 implements MigrationInterface {
             isPrimary: true,
           },
           { name: 'fingerprint', type: 'char', length: '64' },
-          { name: 'result', type: 'text', isNullable: true },
+          {
+            name: 'transaction_id',
+            type: 'varchar',
+            length: '255',
+            isNullable: true,
+          },
           { name: 'failure', type: 'text', isNullable: true },
         ],
         foreignKeys: [

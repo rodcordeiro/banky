@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiCreatedResponse,
   ApiHeader,
   ApiOkResponse,
   ApiTags,
@@ -80,6 +81,10 @@ export class TransactionsController {
     required: false,
     description: 'Stable UUID for retrying the same registration.',
   })
+  @ApiCreatedResponse({
+    description:
+      'A keyed registration returns only its ID. Other requests return the transaction.',
+  })
   async create(
     @Req() req: AuthenticatedRequest,
     @Body() data: CreateTransactionDTO,
@@ -90,10 +95,10 @@ export class TransactionsController {
       type: 'custom',
       data: 'Idempotency-Key',
     });
-    return this._service.store(
-      { ...data, owner: req.user.id },
-      key?.toLowerCase(),
-    );
+    const registration = { ...data, owner: req.user.id };
+    return key
+      ? this._service.store(registration, key.toLowerCase())
+      : this._service.store(registration);
   }
 
   @Put('/:id')
