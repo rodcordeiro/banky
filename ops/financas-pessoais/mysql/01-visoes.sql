@@ -6,7 +6,7 @@ VIEW banky_grafana_accounts AS
 SELECT
   a.id AS account_id,
   a.name AS account_name,
-  CAST(a.ammount AS DECIMAL(20, 2)) AS balance,
+  CAST(a.ammount AS DECIMAL(30, 10)) AS balance,
   JSON_CONTAINS('__BANKY_CARD_PAYMENT_IDS_JSON__', JSON_QUOTE(p.id)) AS is_card
 FROM bk_tb_accounts AS a
 JOIN bk_tb_payments AS p ON p.id = a.paymentType
