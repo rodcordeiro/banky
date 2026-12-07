@@ -13,8 +13,8 @@ import { z } from 'zod';
 import { BaseService } from '@/common/services/base.service';
 import { AccountsService } from '@/modules/accounts/services/accounts.service';
 import { AccountsEntity } from '@/modules/accounts/entities/accounts.entity';
-import { CategoriesService } from '@/modules/categories/services/categories.service';
 import { CategoriesEntity } from '@/modules/categories/entities/categories.entity';
+import { ParameterValueEntity } from '@/modules/parameters/entities/parameters.entity';
 import { ParameterValuesService } from '@/modules/parameters/services/parameters.service';
 import { PaginationService } from '@/core/paginate/paginate.service';
 
@@ -29,6 +29,7 @@ import { CreateTransferTransactionDTO } from '../dto/transfer.dto';
 import { CreditPaymentTransactionDTO } from '../dto/credit.dto';
 
 type TransactionRegistration = CreateTransactionDTO & { owner: string };
+type TransferRegistration = CreateTransferTransactionDTO & { owner: string };
 type RegistrationReceipt = Pick<TransactionsEntity, 'id'>;
 type TransactionOperationResult =
   | { status: 'completed'; transactionId: string }
@@ -46,7 +47,6 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
     @Inject('TRANSACTIONS_REPOSITORY')
     private readonly _repository: Repository<TransactionsEntity>,
     private readonly _accountsService: AccountsService,
-    private readonly _categoriesService: CategoriesService,
     paginateService: PaginationService,
     private readonly _parametersService: ParameterValuesService,
   ) {
@@ -337,74 +337,123 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
       .getMany();
   }
 
-  async createTransfer(data: CreateTransferTransactionDTO & { owner: string }) {
-    const originAccount = await this._accountsService.findOneBy({
-      id: data.origin,
-    });
-    const destinyAccount = await this._accountsService.findOneBy({
-      id: data.destiny,
-    });
+  /** Records a transfer and both balance adjustments in one commit. */
+  async createTransfer(data: TransferRegistration) {
+    return this._repository.manager.transaction(manager =>
+      this.registerTransfer(manager, data),
+    );
+  }
 
-    const originCategoryParam =
-      await this._parametersService.findOneByQueryBuilder(async qb => {
-        qb.innerJoin('bk_tb_parameters', 'b', 'a.parameter = b.id');
-        qb.where('b.key = :key', { key: 'transference_origin_category' });
-        qb.andWhere('a.owner = :owner', {
+  /** Locks both owned accounts before creating the linked entries. */
+  private async registerTransfer(
+    manager: EntityManager,
+    data: TransferRegistration,
+  ) {
+    if (data.origin === data.destiny) {
+      throw new BadRequestException('Transfer requires two distinct accounts');
+    }
+    if (!Number.isFinite(data.value) || data.value <= 0) {
+      throw new BadRequestException('Value must be a positive finite amount');
+    }
+
+    const accounts = manager.getRepository(AccountsEntity);
+    const accountIds = [data.origin, data.destiny].sort();
+    const lockedAccounts = new Map<string, AccountsEntity>();
+    for (const id of accountIds) {
+      const account = await accounts
+        .createQueryBuilder('account')
+        .where('account.id = :id AND account.owner = :owner', {
+          id,
           owner: data.owner,
-        });
-        return await qb.getOneOrFail();
-      });
+        })
+        .setLock('pessimistic_write')
+        .getOne();
+      if (!account) throw new NotFoundException('Account not available');
+      lockedAccounts.set(id, account);
+    }
+    const origin = lockedAccounts.get(data.origin);
+    const destiny = lockedAccounts.get(data.destiny);
+    if (origin.id === destiny.id) {
+      throw new BadRequestException('Transfer requires two distinct accounts');
+    }
 
-    const destinyCategoryParam =
-      await this._parametersService.findOneByQueryBuilder(async qb => {
-        qb.innerJoin('bk_tb_parameters', 'b', 'a.parameter = b.id');
-        qb.where('b.key = :key', { key: 'transference_destiny_category' });
-        qb.andWhere('a.owner = :owner', {
-          owner: data.owner,
-        });
-        return await qb.getOneOrFail();
-      });
+    const originCategory = await this.transferCategory(
+      manager,
+      data.owner,
+      'transference_origin_category',
+      false,
+    );
+    const destinyCategory = await this.transferCategory(
+      manager,
+      data.owner,
+      'transference_destiny_category',
+      true,
+    );
 
-    const originCategory = await this._categoriesService.findOneBy({
-      id: originCategoryParam.value,
-    });
-    const destinyCategory = await this._categoriesService.findOneBy({
-      id: destinyCategoryParam.value,
-    });
+    const originBalance = origin.ammount - data.value;
+    const destinyBalance = destiny.ammount + data.value;
+    if (!Number.isFinite(originBalance) || !Number.isFinite(destinyBalance)) {
+      throw new BadRequestException(
+        'Value exceeds the supported balance range',
+      );
+    }
 
-    const batchId = randomUUID();
-
-    const originTransaction = this._repository.create({
+    const transactions = manager.getRepository(TransactionsEntity);
+    const details = {
       description: data.description,
       value: data.value,
-      batchId,
+      batchId: randomUUID(),
       owner: data.owner,
-      category: originCategory.id,
-      account: originAccount.id,
       date: data.date || new Date().toISOString(),
-    });
-    const destinyTransaction = this._repository.create({
-      description: data.description,
-      value: data.value,
-      batchId,
-      owner: data.owner,
-      category: destinyCategory.id,
-      account: destinyAccount.id,
-      date: data.date || new Date().toISOString(),
-    });
-
-    const transactions = await this._repository.save([
-      originTransaction,
-      destinyTransaction,
+    };
+    const entries = await transactions.save([
+      transactions.create({
+        ...details,
+        account: origin.id,
+        category: originCategory.id,
+      }),
+      transactions.create({
+        ...details,
+        account: destiny.id,
+        category: destinyCategory.id,
+      }),
     ]);
-    await this._accountsService.update(originAccount.id, {
-      ammount: originAccount.ammount - data.value,
-    });
-    await this._accountsService.update(destinyAccount.id, {
-      ammount: destinyAccount.ammount + data.value,
-    });
+    await accounts.update(origin.id, { ammount: originBalance });
+    await accounts.update(destiny.id, { ammount: destinyBalance });
+    return entries;
+  }
 
-    return transactions;
+  /** Resolves an owned category with the expected direction from transfer settings. */
+  private async transferCategory(
+    manager: EntityManager,
+    owner: string,
+    key: string,
+    positive: boolean,
+  ) {
+    const setting = await manager
+      .getRepository(ParameterValueEntity)
+      .createQueryBuilder('setting')
+      .innerJoin('setting.parameter', 'parameter')
+      .where('setting.owner = :owner AND parameter.key = :key', { owner, key })
+      .setLock('pessimistic_read')
+      .getOne();
+    if (!setting) {
+      throw new ConflictException('Transfer categories are not configured');
+    }
+
+    const category = await manager
+      .getRepository(CategoriesEntity)
+      .createQueryBuilder('category')
+      .where('category.id = :id AND category.owner = :owner', {
+        id: setting.value,
+        owner,
+      })
+      .setLock('pessimistic_read')
+      .getOne();
+    if (!category || category.positive !== positive) {
+      throw new ConflictException('Transfer categories are not configured');
+    }
+    return category;
   }
 
   async payCreditcart(data: CreditPaymentTransactionDTO & { owner: string }) {
