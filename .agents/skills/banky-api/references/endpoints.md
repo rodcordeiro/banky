@@ -23,6 +23,7 @@ NLP e auto-review: [nlp.md](nlp.md).
 | GET | /api/v1/transactions/uncategorized | JWT | #transactions |
 | GET/PUT/DELETE | /api/v1/transactions/:id | JWT | #transactions |
 | POST | /api/v1/transactions | JWT | #transactions |
+| GET | /api/v1/transactions/operations/:key | JWT | #transactions |
 | POST | /api/v1/transactions/transfer | JWT | #transactions |
 | POST | /api/v1/transactions/credit-payment | JWT | #transactions |
 | GET/POST | /api/v1/payments | JWT | #payments |
@@ -224,7 +225,25 @@ Por id. **Sem verificação de ownership.**
 
 **Body (Zod):** `{ description, account, category, date, value, id? }`
 
-**Comportamento:** salva transação; atualiza saldo da conta: `ammount += value * (positive ? 1 : -1)`.
+**Comportamento:** valida se a conta e a categoria pertencem ao titular do JWT. Grava a transação e ajusta `ammount += value * (positive ? 1 : -1)` juntos. A listagem de categorias também restringe as subcategorias ao titular.
+
+**Erros:** `404` para conta ou categoria indisponível ao titular. Se o cliente enviar `id`, repetir o mesmo lançamento retorna `201` com o ID original sem ajustar o saldo novamente. Reutilizar um ID para dados diferentes retorna `409`.
+
+**Confirmação idempotente:** enviar o cabeçalho opcional `Idempotency-Key` com um UUID estável para a mesma operação. Com a chave, o `201` devolve apenas o recibo `{ "id": "<id>" }`. Repetir a chave e o mesmo corpo com o mesmo titular devolve o recibo original, mesmo após editar o lançamento. Reutilizar a chave com dados diferentes retorna `409`. Uma chave malformada retorna `400`. Mantenha a chave se perder a resposta.
+
+Uma confirmação com chave exige uma descrição com conteúdo de até 255 caracteres, valor positivo e finito e data civil `AAAA-MM-DD` entre `1970-01-02` e `2038-01-19` inclusive. A gravação usa meia-noite UTC no `TIMESTAMP` MySQL. Dados que excedam esses limites ou que causem overflow de saldo resultam em falha definitiva `400`. As falhas definitivas e o recibo permanecem vinculados à mesma chave.
+
+**Direção da prévia:** clientes com prévia podem enviar `expectedDirection` com `credit` ou `debit`. A rota retorna `409` se a categoria for interna ou se sua direção divergir da prévia.
+
+### GET /api/v1/transactions/operations/:key
+
+Consulta a confirmação usando o UUID enviado no cabeçalho `Idempotency-Key`. A resposta `200` tem um dos formatos abaixo.
+
+- `{ "status": "completed", "transactionId": "<id>" }` identifica o lançamento gravado.
+- `{ "status": "failed", "httpStatus": 404 }` informa falha definitiva do POST. O status original pode ser `400`, `404` ou `409`.
+- `{ "status": "indeterminate" }` indica que não há resultado visível para o titular. Também cobre operações ainda em andamento e chaves de outros titulares.
+
+UUID malformado retorna `400`. A consulta não cria um lançamento. Um resultado indeterminado por si só não permite concluir que a operação original falhou.
 
 **Erros:** `501` falha genérica no store; `409` DB.
 

@@ -47,3 +47,5 @@ uploaded/
 # NLP local test artifacts
 /scripts/output.json
 /scripts/review-result.json
+
+.worktrees

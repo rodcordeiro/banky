@@ -20,7 +20,7 @@ export class CategoriesService extends BaseService<CategoriesEntity> {
     owner: string,
     options: IPaginationOptions = { page: 1, limit: 10 },
   ) {
-    return this.findAll(options, {
+    const page = await this.findAll(options, {
       where: {
         owner: { id: owner },
         category: IsNull(),
@@ -30,5 +30,25 @@ export class CategoriesService extends BaseService<CategoriesEntity> {
         subcategories: true,
       },
     } as never);
+    const childIds = page.items.flatMap(category =>
+      category.subcategories.map(child => child.id),
+    );
+    if (childIds.length === 0) return page;
+
+    const eligibleChildren = await this._repository
+      .createQueryBuilder('child')
+      .select('child.id', 'id')
+      .where('child.id IN (:...childIds) AND child.owner = :owner', {
+        childIds,
+        owner,
+      })
+      .getRawMany<{ id: string }>();
+    const eligibleIds = new Set(eligibleChildren.map(child => child.id));
+    for (const category of page.items) {
+      category.subcategories = category.subcategories.filter(child =>
+        eligibleIds.has(child.id),
+      );
+    }
+    return page;
   }
 }

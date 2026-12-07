@@ -3,15 +3,23 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   Put,
   Query,
   Req,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiHeader,
+  ApiOkResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { Auth } from '@/common/decorators/auth.decorator';
 
@@ -20,6 +28,8 @@ import { CreateTransactionDTO } from '../dto/create.dto';
 import { QueryTransactionsDTO } from '../dto/query.dto';
 import { CreateTransferTransactionDTO } from '../dto/transfer.dto';
 import { CreditPaymentTransactionDTO } from '../dto/credit.dto';
+
+const idempotencyKeyPipe = new ParseUUIDPipe({ optional: true });
 
 @Auth()
 @ApiTags('Transactions')
@@ -48,6 +58,17 @@ export class TransactionsController {
     });
   }
 
+  @Get('operations/:key')
+  @ApiOkResponse({
+    description: 'Completed, failed, or indeterminate registration.',
+  })
+  async operationResult(
+    @Req() req: AuthenticatedRequest,
+    @Param('key', ParseUUIDPipe) key: string,
+  ) {
+    return this._service.getOperationResult(req.user.id, key.toLowerCase());
+  }
+
   @Get('/:id')
   async view(@Param('id') id: string) {
     return this._service.findOneBy({ id });
@@ -55,11 +76,29 @@ export class TransactionsController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Stable UUID for retrying the same registration.',
+  })
+  @ApiCreatedResponse({
+    description:
+      'A keyed registration returns only its ID. Other requests return the transaction.',
+  })
   async create(
     @Req() req: AuthenticatedRequest,
     @Body() data: CreateTransactionDTO,
+    @Headers('idempotency-key')
+    operationKey?: string,
   ) {
-    return this._service.store({ ...data, owner: req.user.id });
+    const key = await idempotencyKeyPipe.transform(operationKey, {
+      type: 'custom',
+      data: 'Idempotency-Key',
+    });
+    const registration = { ...data, owner: req.user.id };
+    return key
+      ? this._service.store(registration, key.toLowerCase())
+      : this._service.store(registration);
   }
 
   @Put('/:id')

@@ -162,3 +162,9 @@ Para mudanças em contrato HTTP, rode também:
 ```shell
 pnpm run test:e2e
 ```
+
+A suíte HTTP de transações usa `TEST_MYSQL_URL`. A conexão deve apontar para um servidor de teste com permissão para criar e remover o schema descartável da suíte. Sem essa variável, os casos MySQL são pulados.
+
+```shell
+pnpm run test:e2e --runInBand test/transactions.e2e-spec.ts
+```
