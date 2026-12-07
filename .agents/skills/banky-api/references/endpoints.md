@@ -23,6 +23,7 @@ NLP e auto-review: [nlp.md](nlp.md).
 | GET | /api/v1/transactions/uncategorized | JWT | #transactions |
 | GET/PUT/DELETE | /api/v1/transactions/:id | JWT | #transactions |
 | POST | /api/v1/transactions | JWT | #transactions |
+| GET | /api/v1/transactions/operations/:key | JWT | #transactions |
 | POST | /api/v1/transactions/transfer | JWT | #transactions |
 | POST | /api/v1/transactions/credit-payment | JWT | #transactions |
 | GET/POST | /api/v1/payments | JWT | #payments |
@@ -231,6 +232,16 @@ Por id. **Sem verificação de ownership.**
 **Confirmação idempotente:** enviar o cabeçalho opcional `Idempotency-Key` com um UUID estável para a mesma operação. A chave é vinculada ao titular autenticado. Repetir a mesma chave com o mesmo corpo devolve a resposta original, mesmo após editar o lançamento. Reutilizar a chave com dados diferentes retorna `409`. Uma chave malformada retorna `400`. Falhas definitivas de conta, categoria ou conflito de ID são lembradas para a mesma chave. Mantenha a chave se perder a resposta.
 
 **Direção da prévia:** clientes com prévia podem enviar `expectedDirection` com `credit` ou `debit`. A rota retorna `409` se a categoria for interna ou se sua direção divergir da prévia.
+
+### GET /api/v1/transactions/operations/:key
+
+Consulta a confirmação usando o UUID enviado no cabeçalho `Idempotency-Key`. A resposta `200` tem um dos formatos abaixo.
+
+- `{ "status": "completed", "transactionId": "<id>" }` identifica o lançamento gravado.
+- `{ "status": "failed", "httpStatus": 404 }` informa falha definitiva do POST. O status original é `404` ou `409`.
+- `{ "status": "indeterminate" }` indica que não há resultado visível para o titular. Também cobre operações ainda em andamento e chaves de outros titulares.
+
+UUID malformado retorna `400`. A consulta não cria um lançamento. Um resultado indeterminado por si só não permite concluir que a operação original falhou.
 
 **Erros:** `501` falha genérica no store; `409` DB.
 

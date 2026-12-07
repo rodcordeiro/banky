@@ -212,6 +212,12 @@ describeMySql('POST /api/v1/transactions (MySQL)', () => {
     });
   }
 
+  function outcome(key: string, accessToken = token) {
+    return request(app.getHttpServer())
+      .get(`/api/v1/transactions/operations/${key}`)
+      .set('Authorization', `Bearer ${accessToken}`);
+  }
+
   async function balance() {
     const current = await source
       .getRepository(AccountsEntity)
@@ -357,5 +363,49 @@ describeMySql('POST /api/v1/transactions (MySQL)', () => {
       201,
     );
     expect(await balance()).toBe(110);
+  });
+
+  it('recovers the committed transaction when the original response was discarded', async () => {
+    const operationKey = randomUUID();
+    const transactions = source.getRepository(TransactionsEntity);
+    const count = await transactions.count();
+    await outcome(operationKey).expect(200).expect({ status: 'indeterminate' });
+
+    await post(credit, {}, operationKey).expect(201);
+    const result = await outcome(operationKey.toUpperCase()).expect(200);
+    expect(result.body).toEqual({
+      status: 'completed',
+      transactionId: expect.any(String),
+    });
+    const { transactionId } = result.body;
+    await transactions.update(transactionId, { description: 'Edited later' });
+    await outcome(operationKey)
+      .expect(200)
+      .expect({ status: 'completed', transactionId });
+    expect(await transactions.count()).toBe(count + 1);
+    expect(await balance()).toBe(110);
+  });
+
+  it('keeps recovery scoped to the authenticated owner and distinguishes failures', async () => {
+    const operationKey = randomUUID();
+    await post(otherCategory, {}, operationKey).expect(404);
+    await outcome(operationKey)
+      .expect(200)
+      .expect({ status: 'failed', httpStatus: 404 });
+
+    const otherToken = new JwtService({ secret: jwtSecret }).sign({
+      payload: EncryptUtils.encrypt(
+        { id: otherUser.id, username: otherUser.username },
+        encryptionSecret,
+      ),
+    });
+    await outcome(operationKey, otherToken)
+      .expect(200)
+      .expect({ status: 'indeterminate' });
+    await outcome('invalid').expect(400);
+    await request(app.getHttpServer())
+      .get(`/api/v1/transactions/operations/${operationKey}`)
+      .expect(401);
+    expect(await balance()).toBe(100);
   });
 });

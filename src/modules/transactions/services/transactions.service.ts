@@ -27,6 +27,10 @@ import { CreateTransferTransactionDTO } from '../dto/transfer.dto';
 import { CreditPaymentTransactionDTO } from '../dto/credit.dto';
 
 type TransactionRegistration = CreateTransactionDTO & { owner: string };
+type TransactionOperationResult =
+  | { status: 'completed'; transactionId: string }
+  | { status: 'failed'; httpStatus: number }
+  | { status: 'indeterminate' };
 
 @Injectable()
 export class TransactionsService extends BaseService<TransactionsEntity> {
@@ -147,6 +151,24 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
       throw new HttpException(outcome.failure.response, outcome.failure.status);
     }
     return outcome.result;
+  }
+
+  /** Reads the outcome of the caller's registration without modifying it. */
+  async getOperationResult(
+    owner: string,
+    operationKey: string,
+  ): Promise<TransactionOperationResult> {
+    const operation = await this._repository.manager
+      .getRepository(TransactionOperationEntity)
+      .findOneBy({ owner, operationKey });
+
+    if (operation?.result) {
+      return { status: 'completed', transactionId: operation.result.id };
+    }
+    if (operation?.failure) {
+      return { status: 'failed', httpStatus: operation.failure.status };
+    }
+    return { status: 'indeterminate' };
   }
 
   /** Applies a validated registration within the caller's transaction. */

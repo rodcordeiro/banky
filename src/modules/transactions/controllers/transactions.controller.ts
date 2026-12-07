@@ -13,7 +13,12 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOkResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { Auth } from '@/common/decorators/auth.decorator';
 
@@ -50,6 +55,17 @@ export class TransactionsController {
     return await this._service.uncategorized({
       owner: req.user.id,
     });
+  }
+
+  @Get('operations/:key')
+  @ApiOkResponse({
+    description: 'Completed, failed, or indeterminate registration.',
+  })
+  async operationResult(
+    @Req() req: AuthenticatedRequest,
+    @Param('key', ParseUUIDPipe) key: string,
+  ) {
+    return this._service.getOperationResult(req.user.id, key.toLowerCase());
   }
 
   @Get('/:id')
