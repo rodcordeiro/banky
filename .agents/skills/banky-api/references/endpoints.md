@@ -261,11 +261,13 @@ UUID malformado retorna `400`. A consulta não cria um lançamento. Um resultado
 
 **Body (Zod):** `{ description, origin, destiny, value, date? }` — date default = now ISO.
 
-**Comportamento:** duas transações (mesmo `batchId`); categorias via parâmetros `transference_origin_category` e `transference_destiny_category`; debita origem, credita destino.
+**Comportamento:** exige contas distintas do titular autenticado. Cria dois lançamentos com o mesmo `batchId` e ajusta os dois saldos na mesma transação de banco de dados. As categorias vêm dos parâmetros `transference_origin_category` e `transference_destiny_category`.
 
-**Retorno:** array default do TypeORM com as duas Transactions persistidas.
+**Retorno sem chave:** array com os dois lançamentos.
 
-**Erros:** `400` parâmetros ou contas não encontradas.
+**Confirmação com chave:** envie `Idempotency-Key` com um UUID estável. Informe data em `YYYY-MM-DD` entre 1970-01-02 e 2038-01-19, descrição de 1 a 255 caracteres e valor positivo e finito. O `201` retorna `{ "id": "<id da origem>" }`. Repetir a chave com os mesmos dados devolve o recibo original. Para recuperar o resultado, use `GET /api/v1/transactions/operations/:key`.
+
+**Erros:** `400` para chave ou campos inválidos e contas iguais, `404` para conta indisponível e `409` para configuração de categorias inválida ou chave reutilizada com dados ou tipo de operação diferentes.
 
 ### POST /credit-payment
 
