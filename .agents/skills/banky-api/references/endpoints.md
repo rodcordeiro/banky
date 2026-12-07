@@ -224,7 +224,9 @@ Por id. **Sem verificação de ownership.**
 
 **Body (Zod):** `{ description, account, category, date, value, id? }`
 
-**Comportamento:** salva transação; atualiza saldo da conta: `ammount += value * (positive ? 1 : -1)`.
+**Comportamento:** valida se a conta e a categoria pertencem ao titular do JWT. Grava a transação e ajusta `ammount += value * (positive ? 1 : -1)` juntos. A listagem de categorias também restringe as subcategorias ao titular.
+
+**Erros:** `404` para conta ou categoria indisponível ao titular. Se o cliente enviar `id`, repetir o mesmo lançamento retorna `201` com o ID original sem ajustar o saldo novamente. Reutilizar um ID para dados diferentes retorna `409`.
 
 **Erros:** `501` falha genérica no store; `409` DB.
 

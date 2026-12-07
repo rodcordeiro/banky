@@ -1,10 +1,17 @@
-import { Inject, Injectable, NotImplementedException } from '@nestjs/common';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { FindManyOptions, MoreThan, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 
 import { BaseService } from '@/common/services/base.service';
 import { AccountsService } from '@/modules/accounts/services/accounts.service';
+import { AccountsEntity } from '@/modules/accounts/entities/accounts.entity';
 import { CategoriesService } from '@/modules/categories/services/categories.service';
+import { CategoriesEntity } from '@/modules/categories/entities/categories.entity';
 import { ParameterValuesService } from '@/modules/parameters/services/parameters.service';
 import { PaginationService } from '@/core/paginate/paginate.service';
 
@@ -62,23 +69,70 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
     );
   }
 
+  /** Registers the transaction and applies its balance change in one commit. */
   async store(data: CreateTransactionDTO & { owner: string }) {
-    try {
-      const details = this._repository.create(data);
-      const transaction = await this._repository.save(details);
-      const account = await this._accountsService.findOneBy({
-        id: data.account,
-      });
-      const category = await this._categoriesService.findOneBy({
-        id: data.category,
-      });
-      this._accountsService.update(account.id, {
+    return this._repository.manager.transaction(async manager => {
+      const accounts = manager.getRepository(AccountsEntity);
+      const account = await accounts
+        .createQueryBuilder('account')
+        .where('account.id = :id AND account.owner = :owner', {
+          id: data.account,
+          owner: data.owner,
+        })
+        .setLock('pessimistic_write')
+        .getOne();
+      if (!account) throw new NotFoundException('Account not available');
+
+      const category = await manager
+        .getRepository(CategoriesEntity)
+        .createQueryBuilder('category')
+        .where('category.id = :id AND category.owner = :owner', {
+          id: data.category,
+          owner: data.owner,
+        })
+        .setLock('pessimistic_read')
+        .getOne();
+      if (!category) throw new NotFoundException('Category not available');
+
+      const transactions = manager.getRepository(TransactionsEntity);
+      const transaction = transactions.create(data);
+      try {
+        await transactions.insert(transaction);
+      } catch (error) {
+        if (error?.code !== 'ER_DUP_ENTRY') throw error;
+
+        // Existing clients can retry a creation using their own transaction ID.
+        const existing = data.id
+          ? await transactions
+              .createQueryBuilder('entry')
+              .where('entry.id = :id AND entry.owner = :owner', data)
+              .andWhere(
+                'entry.account = :account AND entry.category = :category',
+                data,
+              )
+              .setLock('pessimistic_read')
+              .getOne()
+          : null;
+        if (
+          existing &&
+          existing.description === data.description &&
+          existing.value === data.value &&
+          sameTransactionDate(existing.date, data.date)
+        ) {
+          return transactions.merge(existing, {
+            owner: data.owner,
+            account: data.account,
+            category: data.category,
+          });
+        }
+        throw new ConflictException('Transaction already exists');
+      }
+
+      await accounts.update(account.id, {
         ammount: account.ammount + data.value * (category.positive ? 1 : -1),
       });
       return transaction;
-    } catch {
-      throw new NotImplementedException();
-    }
+    });
   }
 
   async uncategorized({ owner }: { owner: string }) {
@@ -223,4 +277,13 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
       ammount: destinyAccount.ammount + data.value,
     });
   }
+}
+
+/** Tolerates MySQL timestamp values returned with second precision. */
+function sameTransactionDate(stored: string, submitted: string) {
+  if (stored === submitted) return true;
+  return (
+    Math.floor(new Date(stored).getTime() / 1000) ===
+    Math.floor(new Date(submitted).getTime() / 1000)
+  );
 }
