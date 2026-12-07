@@ -103,20 +103,44 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
       );
     }
 
+    return this.registerOperation(
+      data.owner,
+      operationKey,
+      [
+        data.id ?? null,
+        data.account,
+        data.category,
+        data.date,
+        data.description,
+        data.value,
+        data.expectedDirection ?? null,
+      ],
+      manager => {
+        if (
+          data.id !== undefined &&
+          (!data.id.trim() || Array.from(data.id).length > 255)
+        ) {
+          throw new BadRequestException(
+            'Transaction ID must contain 1 to 255 characters',
+          );
+        }
+        this.validateKeyedRegistration(data);
+        return this.register(manager, data, true);
+      },
+    );
+  }
+
+  /** Serializes registration by owner and key, recording its durable outcome. */
+  private async registerOperation(
+    owner: string,
+    operationKey: string,
+    fingerprintFields: readonly unknown[],
+    register: (manager: EntityManager) => Promise<RegistrationReceipt>,
+  ): Promise<RegistrationReceipt> {
     const fingerprint = createHash('sha256')
-      .update(
-        JSON.stringify([
-          data.id ?? null,
-          data.account,
-          data.category,
-          data.date,
-          data.description,
-          data.value,
-          data.expectedDirection ?? null,
-        ]),
-      )
+      .update(JSON.stringify(fingerprintFields))
       .digest('hex');
-    const operationId = { owner: data.owner, operationKey };
+    const operationId = { owner, operationKey };
     const outcome = await this._repository.manager.transaction(
       async manager => {
         const operations = manager.getRepository(TransactionOperationEntity);
@@ -138,35 +162,9 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
         if (previous.transactionId) return { id: previous.transactionId };
         if (previous.failure) return { failure: previous.failure };
 
-        let result: TransactionsEntity;
+        let result: RegistrationReceipt;
         try {
-          if (
-            data.id !== undefined &&
-            (!data.id.trim() || Array.from(data.id).length > 255)
-          ) {
-            throw new BadRequestException(
-              'Transaction ID must contain 1 to 255 characters',
-            );
-          }
-          if (
-            !data.description.trim() ||
-            Array.from(data.description).length > 255
-          ) {
-            throw new BadRequestException(
-              'Description must contain 1 to 255 characters',
-            );
-          }
-          if (!keyedRegistrationDate.safeParse(data.date).success) {
-            throw new BadRequestException(
-              'Date must be YYYY-MM-DD from 1970-01-02 to 2038-01-19',
-            );
-          }
-          if (!Number.isFinite(data.value) || data.value <= 0) {
-            throw new BadRequestException(
-              'Value must be a positive finite amount',
-            );
-          }
-          result = await this.register(manager, data, true);
+          result = await register(manager);
         } catch (error) {
           if (
             !(
@@ -193,6 +191,27 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
       throw new HttpException(outcome.failure.response, outcome.failure.status);
     }
     return { id: outcome.id };
+  }
+
+  /** Validates the common fields sent by a client with an idempotency key. */
+  private validateKeyedRegistration({
+    date,
+    description,
+    value,
+  }: Pick<TransactionRegistration, 'date' | 'description' | 'value'>) {
+    if (!description.trim() || Array.from(description).length > 255) {
+      throw new BadRequestException(
+        'Description must contain 1 to 255 characters',
+      );
+    }
+    if (!keyedRegistrationDate.safeParse(date).success) {
+      throw new BadRequestException(
+        'Date must be YYYY-MM-DD from 1970-01-02 to 2038-01-19',
+      );
+    }
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new BadRequestException('Value must be a positive finite amount');
+    }
   }
 
   /** Reads the outcome of the caller's registration without modifying it. */
@@ -338,9 +357,38 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
   }
 
   /** Records a transfer and both balance adjustments in one commit. */
-  async createTransfer(data: TransferRegistration) {
-    return this._repository.manager.transaction(manager =>
-      this.registerTransfer(manager, data),
+  async createTransfer(
+    data: TransferRegistration,
+  ): Promise<TransactionsEntity[]>;
+  async createTransfer(
+    data: TransferRegistration,
+    operationKey: string,
+  ): Promise<RegistrationReceipt>;
+  async createTransfer(data: TransferRegistration, operationKey?: string) {
+    if (!operationKey) {
+      return this._repository.manager.transaction(manager =>
+        this.registerTransfer(manager, data),
+      );
+    }
+    return this.registerOperation(
+      data.owner,
+      operationKey,
+      [
+        'transfer',
+        data.origin,
+        data.destiny,
+        data.date,
+        data.description,
+        data.value,
+      ],
+      async manager => {
+        this.validateKeyedRegistration(data);
+        const [origin] = await this.registerTransfer(manager, {
+          ...data,
+          date: `${data.date} 00:00:00+00:00`,
+        });
+        return origin;
+      },
     );
   }
 
@@ -357,7 +405,9 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
     }
 
     const accounts = manager.getRepository(AccountsEntity);
-    const accountIds = [data.origin, data.destiny].sort();
+    const accountIds = [data.origin, data.destiny].sort((left, right) =>
+      left.toLowerCase().localeCompare(right.toLowerCase()),
+    );
     const lockedAccounts = new Map<string, AccountsEntity>();
     for (const id of accountIds) {
       const account = await accounts

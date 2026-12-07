@@ -118,11 +118,28 @@ export class TransactionsController {
 
   @Post('transfer')
   @HttpCode(HttpStatus.CREATED)
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Stable UUID for retrying the same transfer.',
+  })
+  @ApiCreatedResponse({
+    description:
+      'A keyed transfer returns the origin entry ID. Other requests return both entries.',
+  })
   async createTransfer(
     @Req() req: AuthenticatedRequest,
     @Body() data: CreateTransferTransactionDTO,
+    @Headers('idempotency-key') operationKey?: string,
   ) {
-    return this._service.createTransfer({ ...data, owner: req.user.id });
+    const key = await idempotencyKeyPipe.transform(operationKey, {
+      type: 'custom',
+      data: 'Idempotency-Key',
+    });
+    const transfer = { ...data, owner: req.user.id };
+    return key
+      ? this._service.createTransfer(transfer, key.toLowerCase())
+      : this._service.createTransfer(transfer);
   }
   @Post('credit-payment')
   @HttpCode(HttpStatus.OK)
