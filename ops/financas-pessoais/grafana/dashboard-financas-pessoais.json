@@ -1,0 +1,1005 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_BANKY_GRAFANA",
+      "label": "Banky · MySQL dedicado",
+      "type": "datasource",
+      "pluginId": "mysql",
+      "pluginName": "MySQL"
+    }
+  ],
+  "uid": null,
+  "title": "Banky · Finanças pessoais",
+  "tags": [
+    "banky"
+  ],
+  "timezone": "America/Sao_Paulo",
+  "schemaVersion": 41,
+  "version": 0,
+  "refresh": "",
+  "time": {
+    "from": "now/M",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "mes",
+        "label": "Mês",
+        "description": "Calendário de São Paulo. Use o seletor para consultar um mês encerrado.",
+        "type": "query",
+        "datasource": {
+          "type": "mysql",
+          "uid": "${DS_BANKY_GRAFANA}"
+        },
+        "query": "WITH RECURSIVE clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), month_floor AS (\n  SELECT c.current_start AS month_start,\n    LEAST(c.current_start, COALESCE(DATE_SUB(MIN(t.transaction_day), INTERVAL (DAY(MIN(t.transaction_day)) - 1) DAY), c.current_start)) AS first_month\n  FROM current_month c LEFT JOIN banky_grafana_transactions t ON t.transaction_day <= c.today\n  GROUP BY c.current_start\n), months AS (\n  SELECT * FROM month_floor\n  UNION ALL\n  SELECT DATE_SUB(month_start, INTERVAL 1 MONTH), first_month\n  FROM months WHERE month_start > first_month\n)\nSELECT /*+ SET_VAR(cte_max_recursion_depth = 120000) */\n  IF(month_start = (SELECT current_start FROM current_month), 'Mês atual', DATE_FORMAT(month_start, '%m/%Y')) AS __text,\n  IF(month_start = (SELECT current_start FROM current_month), 'atual', DATE_FORMAT(month_start, '%Y-%m')) AS __value\nFROM months ORDER BY month_start DESC",
+        "definition": "WITH RECURSIVE clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), month_floor AS (\n  SELECT c.current_start AS month_start,\n    LEAST(c.current_start, COALESCE(DATE_SUB(MIN(t.transaction_day), INTERVAL (DAY(MIN(t.transaction_day)) - 1) DAY), c.current_start)) AS first_month\n  FROM current_month c LEFT JOIN banky_grafana_transactions t ON t.transaction_day <= c.today\n  GROUP BY c.current_start\n), months AS (\n  SELECT * FROM month_floor\n  UNION ALL\n  SELECT DATE_SUB(month_start, INTERVAL 1 MONTH), first_month\n  FROM months WHERE month_start > first_month\n)\nSELECT /*+ SET_VAR(cte_max_recursion_depth = 120000) */\n  IF(month_start = (SELECT current_start FROM current_month), 'Mês atual', DATE_FORMAT(month_start, '%m/%Y')) AS __text,\n  IF(month_start = (SELECT current_start FROM current_month), 'atual', DATE_FORMAT(month_start, '%Y-%m')) AS __value\nFROM months ORDER BY month_start DESC",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "text": "Mês atual",
+          "value": "atual"
+        },
+        "options": []
+      },
+      {
+        "name": "conta",
+        "label": "Conta",
+        "description": "Afeta categorias, detalhamento e movimentação.",
+        "type": "query",
+        "datasource": {
+          "type": "mysql",
+          "uid": "${DS_BANKY_GRAFANA}"
+        },
+        "query": "SELECT __text, __value FROM (\n  SELECT 'Todas as contas' AS __text, '__all' AS __value, 0 AS sort_key\n  UNION ALL SELECT account_name, account_id, 1 FROM banky_grafana_accounts\n) choices ORDER BY sort_key, __text, __value",
+        "definition": "SELECT __text, __value FROM (\n  SELECT 'Todas as contas' AS __text, '__all' AS __value, 0 AS sort_key\n  UNION ALL SELECT account_name, account_id, 1 FROM banky_grafana_accounts\n) choices ORDER BY sort_key, __text, __value",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "text": "Todas as contas",
+          "value": "__all"
+        },
+        "options": []
+      },
+      {
+        "name": "classe",
+        "label": "Classificação",
+        "description": "Recorte do detalhamento de despesas.",
+        "type": "query",
+        "datasource": {
+          "type": "mysql",
+          "uid": "${DS_BANKY_GRAFANA}"
+        },
+        "query": "SELECT 'Todas' AS __text, '__all' AS __value\nUNION ALL SELECT 'Essencial', 'essencial'\nUNION ALL SELECT 'Importante', 'importante'\nUNION ALL SELECT 'Supérfluo', 'opcional'\nUNION ALL SELECT 'Não controlável', 'nao_controlavel'\nUNION ALL SELECT 'Sem classificação', 'unclassified'",
+        "definition": "SELECT 'Todas' AS __text, '__all' AS __value\nUNION ALL SELECT 'Essencial', 'essencial'\nUNION ALL SELECT 'Importante', 'importante'\nUNION ALL SELECT 'Supérfluo', 'opcional'\nUNION ALL SELECT 'Não controlável', 'nao_controlavel'\nUNION ALL SELECT 'Sem classificação', 'unclassified'",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "text": "Todas",
+          "value": "__all"
+        },
+        "options": []
+      },
+      {
+        "name": "categoria",
+        "label": "Categoria",
+        "description": "Recorte dos lançamentos do detalhamento.",
+        "type": "query",
+        "datasource": {
+          "type": "mysql",
+          "uid": "${DS_BANKY_GRAFANA}"
+        },
+        "query": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n)\nSELECT __text, __value FROM (\n  SELECT 'Todas' AS __text, '__all' AS __value, 0 AS sort_key\n  UNION ALL\n  SELECT t.category_name, t.category_id, 1\n  FROM banky_grafana_transactions t CROSS JOIN bounds b\n  WHERE t.positive = 0 AND t.eligible = 1 AND t.transaction_day BETWEEN b.month_start AND b.month_end\n    AND (${classe:sqlstring} = '__all' OR t.classification = ${classe:sqlstring})\n    AND (${conta:sqlstring} = '__all' OR t.account_id = ${conta:sqlstring})\n  GROUP BY t.category_name, t.category_id\n) choices ORDER BY sort_key, __text, __value",
+        "definition": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n)\nSELECT __text, __value FROM (\n  SELECT 'Todas' AS __text, '__all' AS __value, 0 AS sort_key\n  UNION ALL\n  SELECT t.category_name, t.category_id, 1\n  FROM banky_grafana_transactions t CROSS JOIN bounds b\n  WHERE t.positive = 0 AND t.eligible = 1 AND t.transaction_day BETWEEN b.month_start AND b.month_end\n    AND (${classe:sqlstring} = '__all' OR t.classification = ${classe:sqlstring})\n    AND (${conta:sqlstring} = '__all' OR t.account_id = ${conta:sqlstring})\n  GROUP BY t.category_name, t.category_id\n) choices ORDER BY sort_key, __text, __value",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "text": "Todas",
+          "value": "__all"
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Resultado · Todas as contas",
+      "description": "Receitas menos despesas elegíveis.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n), totals AS (\n  SELECT b.month_start, b.month_end, b.prev_start, b.prev_end,\n    COUNT(CASE WHEN t.transaction_day >= b.month_start THEN 1 END) AS movements,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 1 THEN t.amount END), 0) AS income,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 THEN t.amount END), 0) AS expense,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_now,\n    COALESCE(SUM(CASE WHEN t.transaction_day BETWEEN b.prev_start AND b.prev_end AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_prev\n  FROM bounds b\n  LEFT JOIN banky_grafana_transactions t ON t.eligible = 1\n    AND (t.transaction_day BETWEEN b.month_start AND b.month_end OR t.transaction_day BETWEEN b.prev_start AND b.prev_end)\n  GROUP BY b.month_start, b.month_end, b.prev_start, b.prev_end\n)\nSELECT income - expense AS valor FROM totals"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyBRL",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Gasto supérfluo · Todas as contas",
+      "description": "Despesas da classificação Supérfluo.",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n), totals AS (\n  SELECT b.month_start, b.month_end, b.prev_start, b.prev_end,\n    COUNT(CASE WHEN t.transaction_day >= b.month_start THEN 1 END) AS movements,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 1 THEN t.amount END), 0) AS income,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 THEN t.amount END), 0) AS expense,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_now,\n    COALESCE(SUM(CASE WHEN t.transaction_day BETWEEN b.prev_start AND b.prev_end AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_prev\n  FROM bounds b\n  LEFT JOIN banky_grafana_transactions t ON t.eligible = 1\n    AND (t.transaction_day BETWEEN b.month_start AND b.month_end OR t.transaction_day BETWEEN b.prev_start AND b.prev_end)\n  GROUP BY b.month_start, b.month_end, b.prev_start, b.prev_end\n)\nSELECT optional_now AS valor FROM totals"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyBRL",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Receitas · Todas as contas",
+      "description": "Créditos elegíveis no mês selecionado.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n), totals AS (\n  SELECT b.month_start, b.month_end, b.prev_start, b.prev_end,\n    COUNT(CASE WHEN t.transaction_day >= b.month_start THEN 1 END) AS movements,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 1 THEN t.amount END), 0) AS income,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 THEN t.amount END), 0) AS expense,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_now,\n    COALESCE(SUM(CASE WHEN t.transaction_day BETWEEN b.prev_start AND b.prev_end AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_prev\n  FROM bounds b\n  LEFT JOIN banky_grafana_transactions t ON t.eligible = 1\n    AND (t.transaction_day BETWEEN b.month_start AND b.month_end OR t.transaction_day BETWEEN b.prev_start AND b.prev_end)\n  GROUP BY b.month_start, b.month_end, b.prev_start, b.prev_end\n)\nSELECT income AS valor FROM totals"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyBRL",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Despesas · Todas as contas",
+      "description": "Débitos elegíveis no mês selecionado.",
+      "gridPos": {
+        "x": 6,
+        "y": 4,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n), totals AS (\n  SELECT b.month_start, b.month_end, b.prev_start, b.prev_end,\n    COUNT(CASE WHEN t.transaction_day >= b.month_start THEN 1 END) AS movements,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 1 THEN t.amount END), 0) AS income,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 THEN t.amount END), 0) AS expense,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_now,\n    COALESCE(SUM(CASE WHEN t.transaction_day BETWEEN b.prev_start AND b.prev_end AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_prev\n  FROM bounds b\n  LEFT JOIN banky_grafana_transactions t ON t.eligible = 1\n    AND (t.transaction_day BETWEEN b.month_start AND b.month_end OR t.transaction_day BETWEEN b.prev_start AND b.prev_end)\n  GROUP BY b.month_start, b.month_end, b.prev_start, b.prev_end\n)\nSELECT expense AS valor FROM totals"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyBRL",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Participação dos supérfluos",
+      "description": "Participação na despesa total. Indisponível quando a despesa total é zero.",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n), totals AS (\n  SELECT b.month_start, b.month_end, b.prev_start, b.prev_end,\n    COUNT(CASE WHEN t.transaction_day >= b.month_start THEN 1 END) AS movements,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 1 THEN t.amount END), 0) AS income,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 THEN t.amount END), 0) AS expense,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_now,\n    COALESCE(SUM(CASE WHEN t.transaction_day BETWEEN b.prev_start AND b.prev_end AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_prev\n  FROM bounds b\n  LEFT JOIN banky_grafana_transactions t ON t.eligible = 1\n    AND (t.transaction_day BETWEEN b.month_start AND b.month_end OR t.transaction_day BETWEEN b.prev_start AND b.prev_end)\n  GROUP BY b.month_start, b.month_end, b.prev_start, b.prev_end\n)\nSELECT 100 * optional_now / NULLIF(expense, 0) AS valor FROM totals"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2,
+          "noValue": "Indisponível"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Variação de supérfluos",
+      "description": "Diferença em reais em relação ao intervalo comparável.",
+      "gridPos": {
+        "x": 18,
+        "y": 4,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n), totals AS (\n  SELECT b.month_start, b.month_end, b.prev_start, b.prev_end,\n    COUNT(CASE WHEN t.transaction_day >= b.month_start THEN 1 END) AS movements,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 1 THEN t.amount END), 0) AS income,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 THEN t.amount END), 0) AS expense,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_now,\n    COALESCE(SUM(CASE WHEN t.transaction_day BETWEEN b.prev_start AND b.prev_end AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_prev\n  FROM bounds b\n  LEFT JOIN banky_grafana_transactions t ON t.eligible = 1\n    AND (t.transaction_day BETWEEN b.month_start AND b.month_end OR t.transaction_day BETWEEN b.prev_start AND b.prev_end)\n  GROUP BY b.month_start, b.month_end, b.prev_start, b.prev_end\n)\nSELECT optional_now - optional_prev AS valor FROM totals"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyBRL",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Intervalos e variação mensal",
+      "description": "O mês atual é comparado até o mesmo dia do mês anterior, limitado ao último dia disponível.",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 4
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n), totals AS (\n  SELECT b.month_start, b.month_end, b.prev_start, b.prev_end,\n    COUNT(CASE WHEN t.transaction_day >= b.month_start THEN 1 END) AS movements,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 1 THEN t.amount END), 0) AS income,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 THEN t.amount END), 0) AS expense,\n    COALESCE(SUM(CASE WHEN t.transaction_day >= b.month_start AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_now,\n    COALESCE(SUM(CASE WHEN t.transaction_day BETWEEN b.prev_start AND b.prev_end AND t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS optional_prev\n  FROM bounds b\n  LEFT JOIN banky_grafana_transactions t ON t.eligible = 1\n    AND (t.transaction_day BETWEEN b.month_start AND b.month_end OR t.transaction_day BETWEEN b.prev_start AND b.prev_end)\n  GROUP BY b.month_start, b.month_end, b.prev_start, b.prev_end\n)\nSELECT CONCAT(DATE_FORMAT(month_start, '%d/%m/%Y'), ' a ', DATE_FORMAT(month_end, '%d/%m/%Y')) AS `Período selecionado`,\n       CONCAT(DATE_FORMAT(prev_start, '%d/%m/%Y'), ' a ', DATE_FORMAT(prev_end, '%d/%m/%Y')) AS `Período comparável`,\n       IF(movements = 0, 'Período sem movimentos elegíveis', 'Com movimentos elegíveis') AS Estado,\n       CASE WHEN optional_prev = 0 THEN 'Indisponível' ELSE CONCAT(ROUND(100 * (optional_now - optional_prev) / optional_prev, 2), '%') END AS `Variação (%)`\nFROM totals"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Saldo atual por conta",
+      "description": "Saldo cadastrado atual, independente do mês selecionado. Limites de crédito ficam fora do cálculo.",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT account_name AS Conta, balance AS Saldo FROM banky_grafana_accounts WHERE is_card = 0 ORDER BY account_name, account_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Saldo"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyBRL"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Saldo"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Posição atual dos cartões",
+      "description": "Saldo cadastrado atual, independente do mês selecionado. Limites de crédito ficam fora do cálculo.",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT account_name AS Conta, balance AS Saldo FROM banky_grafana_accounts WHERE is_card = 1 ORDER BY account_name, account_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Saldo"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyBRL"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Saldo"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Composição das despesas · Todas as contas",
+      "description": "Selecione uma classificação para abrir as categorias e conferir o total por grupo.",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 10,
+        "h": 8
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n), classes AS (\n  SELECT 'essencial' AS code, 'Essencial' AS label, 0 AS sort_key\n  UNION ALL SELECT 'importante' AS code, 'Importante' AS label, 1 AS sort_key\n  UNION ALL SELECT 'opcional' AS code, 'Supérfluo' AS label, 2 AS sort_key\n  UNION ALL SELECT 'nao_controlavel' AS code, 'Não controlável' AS label, 3 AS sort_key\n  UNION ALL SELECT 'unclassified' AS code, 'Sem classificação' AS label, 4 AS sort_key\n)\nSELECT c.label AS `Classificação`, COALESCE(SUM(t.amount), 0) AS Despesas, c.code AS Código\nFROM classes c CROSS JOIN bounds b\nLEFT JOIN banky_grafana_transactions t ON t.classification = c.code AND t.eligible = 1 AND t.positive = 0 AND t.transaction_day BETWEEN b.month_start AND b.month_end\nGROUP BY c.label, c.code, c.sort_key ORDER BY c.sort_key"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Despesas"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyBRL"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Despesas"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Código"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Classificação"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Abrir categorias",
+                    "url": "?var-mes=${mes:percentencode}&var-conta=${conta:percentencode}&var-classe=${__data.fields[\"Código\"]}&var-categoria=__all&viewPanel=11"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Categorias por despesa",
+      "description": "Selecione uma categoria para abrir os lançamentos. Os filtros de conta e classificação se aplicam a esta lista.",
+      "gridPos": {
+        "x": 10,
+        "y": 19,
+        "w": 14,
+        "h": 8
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n)\nSELECT t.category_name AS Categoria, SUM(t.amount) AS Despesas, t.category_id AS Código, t.classification AS Classe\nFROM banky_grafana_transactions t CROSS JOIN bounds b\nWHERE t.eligible = 1 AND t.positive = 0 AND t.transaction_day BETWEEN b.month_start AND b.month_end AND (${conta:sqlstring} = '__all' OR t.account_id = ${conta:sqlstring}) AND (${classe:sqlstring} = '__all' OR t.classification = ${classe:sqlstring})\nGROUP BY t.category_id, t.category_name, t.classification ORDER BY Despesas DESC, Categoria"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Despesas"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyBRL"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Despesas"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Código"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Classe"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Categoria"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Abrir lançamentos",
+                    "url": "?var-mes=${mes:percentencode}&var-conta=${conta:percentencode}&var-classe=${__data.fields[\"Classe\"]}&var-categoria=${__data.fields[\"Código\"]}&viewPanel=12"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Lançamentos de despesas",
+      "description": "Usa a mesma regra de elegibilidade do consolidado. Os filtros de conta, classificação e categoria se aplicam.",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n)\nSELECT DATE_FORMAT(t.transaction_day, '%d/%m/%Y') AS Data, t.description AS `Descrição`,\n  t.category_name AS Categoria, t.account_name AS Conta, t.amount AS Valor\nFROM banky_grafana_transactions t CROSS JOIN bounds b\nWHERE t.eligible = 1 AND t.positive = 0 AND t.transaction_day BETWEEN b.month_start AND b.month_end AND (${conta:sqlstring} = '__all' OR t.account_id = ${conta:sqlstring}) AND (${classe:sqlstring} = '__all' OR t.classification = ${classe:sqlstring}) AND (${categoria:sqlstring} = '__all' OR t.category_id = ${categoria:sqlstring})\nORDER BY t.transaction_day DESC, t.transaction_id DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Valor"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyBRL"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Valor"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Movimentação registrada por conta",
+      "description": "Inclui transferências, pagamentos de fatura e demais movimentos internos na conta onde foram registrados.",
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), selected_month AS (\n  SELECT today, current_start,\n    CASE WHEN ${mes:sqlstring} REGEXP '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'\n      THEN LEAST(STR_TO_DATE(CONCAT(${mes:sqlstring}, '-01'), '%Y-%m-%d'), current_start)\n      ELSE current_start END AS month_start\n  FROM current_month\n), month_limits AS (\n  SELECT *, DATE_SUB(month_start, INTERVAL 1 MONTH) AS prev_start,\n    CASE WHEN month_start = current_start THEN today ELSE LAST_DAY(month_start) END AS month_end\n  FROM selected_month\n), bounds AS (\n  SELECT *,\n    CASE WHEN month_start = current_start\n      THEN LEAST(LAST_DAY(prev_start), DATE_ADD(prev_start, INTERVAL (DAY(today) - 1) DAY))\n      ELSE LAST_DAY(prev_start) END AS prev_end\n  FROM month_limits\n)\nSELECT DATE_FORMAT(t.transaction_day, '%d/%m/%Y') AS Data, t.description AS `Descrição`,\n  t.category_name AS Categoria, t.account_name AS Conta,\n  IF(t.positive = 1, t.amount, -t.amount) AS Valor,\n  IF(t.eligible = 1, 'Consolidado', 'Interno') AS `Movimento`\nFROM banky_grafana_transactions t CROSS JOIN bounds b\nWHERE t.transaction_day BETWEEN b.month_start AND b.month_end AND (${conta:sqlstring} = '__all' OR t.account_id = ${conta:sqlstring})\nORDER BY t.transaction_day DESC, t.transaction_id DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Valor"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyBRL"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Valor"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "barchart",
+      "title": "Receitas, despesas e resultado · Seis meses",
+      "description": "Todos os meses civis, incluindo o mês corrente parcial, para todas as contas.",
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH RECURSIVE clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), months AS (\n  SELECT current_start AS month_start, today, 0 AS offset_month FROM current_month\n  UNION ALL\n  SELECT DATE_SUB(month_start, INTERVAL 1 MONTH), today, offset_month + 1 FROM months WHERE offset_month < 5\n)\nSELECT CONCAT(DATE_FORMAT(m.month_start, '%m/%Y'), IF(m.offset_month = 0, ' (parcial)', '')) AS Mês,\n  COALESCE(SUM(CASE WHEN t.positive = 1 THEN t.amount END), 0) AS Receitas,\n  COALESCE(SUM(CASE WHEN t.positive = 0 THEN t.amount END), 0) AS Despesas,\n  COALESCE(SUM(CASE WHEN t.positive = 1 THEN t.amount ELSE -t.amount END), 0) AS Resultado\nFROM months m\nLEFT JOIN banky_grafana_transactions t ON t.eligible = 1 AND t.transaction_day BETWEEN m.month_start AND LEAST(m.today, LAST_DAY(m.month_start))\nGROUP BY m.month_start, m.offset_month ORDER BY m.month_start"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyBRL",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "Mês",
+        "orientation": "vertical",
+        "stacking": "none",
+        "showValue": "never",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "all"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "barchart",
+      "title": "Composição das despesas · Seis meses",
+      "description": "Todos os meses civis, incluindo o mês corrente parcial, para todas as contas.",
+      "gridPos": {
+        "x": 12,
+        "y": 45,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "mysql",
+        "uid": "${DS_BANKY_GRAFANA}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "${DS_BANKY_GRAFANA}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH RECURSIVE clock AS (SELECT DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'America/Sao_Paulo')) AS today), current_month AS (\n  SELECT today, DATE_SUB(today, INTERVAL (DAY(today) - 1) DAY) AS current_start FROM clock\n), months AS (\n  SELECT current_start AS month_start, today, 0 AS offset_month FROM current_month\n  UNION ALL\n  SELECT DATE_SUB(month_start, INTERVAL 1 MONTH), today, offset_month + 1 FROM months WHERE offset_month < 5\n)\nSELECT CONCAT(DATE_FORMAT(m.month_start, '%m/%Y'), IF(m.offset_month = 0, ' (parcial)', '')) AS Mês,\n  COALESCE(SUM(CASE WHEN t.positive = 0 AND t.classification = 'essencial' THEN t.amount END), 0) AS `Essencial`,\n  COALESCE(SUM(CASE WHEN t.positive = 0 AND t.classification = 'importante' THEN t.amount END), 0) AS `Importante`,\n  COALESCE(SUM(CASE WHEN t.positive = 0 AND t.classification = 'opcional' THEN t.amount END), 0) AS `Supérfluo`,\n  COALESCE(SUM(CASE WHEN t.positive = 0 AND t.classification = 'nao_controlavel' THEN t.amount END), 0) AS `Não controlável`,\n  COALESCE(SUM(CASE WHEN t.positive = 0 AND t.classification = 'unclassified' THEN t.amount END), 0) AS `Sem classificação`\nFROM months m\nLEFT JOIN banky_grafana_transactions t ON t.eligible = 1 AND t.transaction_day BETWEEN m.month_start AND LEAST(m.today, LAST_DAY(m.month_start))\nGROUP BY m.month_start, m.offset_month ORDER BY m.month_start"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyBRL",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "Mês",
+        "orientation": "vertical",
+        "stacking": "normal",
+        "showValue": "never",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "all"
+        }
+      }
+    }
+  ]
+}
