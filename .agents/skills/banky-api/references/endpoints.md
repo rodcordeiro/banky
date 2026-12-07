@@ -228,6 +228,10 @@ Por id. **Sem verificação de ownership.**
 
 **Erros:** `404` para conta ou categoria indisponível ao titular. Se o cliente enviar `id`, repetir o mesmo lançamento retorna `201` com o ID original sem ajustar o saldo novamente. Reutilizar um ID para dados diferentes retorna `409`.
 
+**Confirmação idempotente:** enviar o cabeçalho opcional `Idempotency-Key` com um UUID estável para a mesma operação. A chave é vinculada ao titular autenticado. Repetir a mesma chave com o mesmo corpo devolve a resposta original, mesmo após editar o lançamento. Reutilizar a chave com dados diferentes retorna `409`. Uma chave malformada retorna `400`. Falhas definitivas de conta, categoria ou conflito de ID são lembradas para a mesma chave. Mantenha a chave se perder a resposta.
+
+**Direção da prévia:** clientes com prévia podem enviar `expectedDirection` com `credit` ou `debit`. A rota retorna `409` se a categoria for interna ou se sua direção divergir da prévia.
+
 **Erros:** `501` falha genérica no store; `409` DB.
 
 ### PUT /:id

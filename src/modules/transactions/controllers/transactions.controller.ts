@@ -3,15 +3,17 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   Put,
   Query,
   Req,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 
 import { Auth } from '@/common/decorators/auth.decorator';
 
@@ -20,6 +22,8 @@ import { CreateTransactionDTO } from '../dto/create.dto';
 import { QueryTransactionsDTO } from '../dto/query.dto';
 import { CreateTransferTransactionDTO } from '../dto/transfer.dto';
 import { CreditPaymentTransactionDTO } from '../dto/credit.dto';
+
+const idempotencyKeyPipe = new ParseUUIDPipe({ optional: true });
 
 @Auth()
 @ApiTags('Transactions')
@@ -55,11 +59,25 @@ export class TransactionsController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Stable UUID for retrying the same registration.',
+  })
   async create(
     @Req() req: AuthenticatedRequest,
     @Body() data: CreateTransactionDTO,
+    @Headers('idempotency-key')
+    operationKey?: string,
   ) {
-    return this._service.store({ ...data, owner: req.user.id });
+    const key = await idempotencyKeyPipe.transform(operationKey, {
+      type: 'custom',
+      data: 'Idempotency-Key',
+    });
+    return this._service.store(
+      { ...data, owner: req.user.id },
+      key?.toLowerCase(),
+    );
   }
 
   @Put('/:id')

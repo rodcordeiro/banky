@@ -15,10 +15,12 @@ import { CategoriesService } from '@/modules/categories/services/categories.serv
 import { ParameterValuesService } from '@/modules/parameters/services/parameters.service';
 import { PaymentsEntity } from '@/modules/payments/entities/payments.entity';
 import { TransactionsController } from '@/modules/transactions/controllers/transactions.controller';
+import { TransactionOperationEntity } from '@/modules/transactions/entities/transaction-operation.entity';
 import { TransactionsEntity } from '@/modules/transactions/entities/transactions.entity';
 import { TransactionsService } from '@/modules/transactions/services/transactions.service';
 import { UsersEntity } from '@/modules/users/entities/users.entity';
 import { PaginationService } from '@/core/paginate/paginate.service';
+import { TransactionOperations1781278085299 } from '@/core/database/migrations/1781278085299-transaction_operations';
 import { EncryptUtils } from '@/common/utils/encrypt.util';
 
 // The suite creates and drops its own temporary schema on this test server.
@@ -67,10 +69,13 @@ describeMySql('POST /api/v1/transactions (MySQL)', () => {
         CategoriesEntity,
         PaymentsEntity,
         TransactionsEntity,
+        TransactionOperationEntity,
         UsersEntity,
       ],
       synchronize: true,
+      migrations: [TransactionOperations1781278085299],
     }).initialize();
+    await source.runMigrations();
 
     const module = await Test.createTestingModule({
       controllers: [TransactionsController, CategoriesController],
@@ -187,18 +192,24 @@ describeMySql('POST /api/v1/transactions (MySQL)', () => {
       .update(account.id, { ammount: 100 });
   });
 
-  function post(category: CategoriesEntity, overrides = {}) {
-    return request(app.getHttpServer())
+  function post(
+    category: CategoriesEntity,
+    overrides = {},
+    operationKey?: string,
+    accessToken = token,
+  ) {
+    const call = request(app.getHttpServer())
       .post('/api/v1/transactions')
-      .set('Authorization', `Bearer ${token}`)
-      .send({
-        account: account.id,
-        category: category.id,
-        date: '2026-12-07',
-        description: 'Test transaction',
-        value: 10,
-        ...overrides,
-      });
+      .set('Authorization', `Bearer ${accessToken}`);
+    if (operationKey !== undefined) call.set('Idempotency-Key', operationKey);
+    return call.send({
+      account: account.id,
+      category: category.id,
+      date: '2026-12-07',
+      description: 'Test transaction',
+      value: 10,
+      ...overrides,
+    });
   }
 
   async function balance() {
@@ -247,15 +258,19 @@ describeMySql('POST /api/v1/transactions (MySQL)', () => {
   it('reverts the transaction when the balance update fails', async () => {
     const transactions = source.getRepository(TransactionsEntity);
     const before = await transactions.count();
+    const operationKey = randomUUID();
     await source.query(`CREATE TRIGGER fail_balance BEFORE UPDATE ON bk_tb_accounts
       FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test balance failure'`);
     try {
-      await post(credit).expect(500);
+      await post(credit, {}, operationKey).expect(500);
       expect(await transactions.count()).toBe(before);
       expect(await balance()).toBe(100);
     } finally {
       await source.query('DROP TRIGGER fail_balance');
     }
+    await post(credit, {}, operationKey).expect(201);
+    expect(await transactions.count()).toBe(before + 1);
+    expect(await balance()).toBe(110);
   });
 
   it('preserves both balance changes when requests run concurrently', async () => {
@@ -272,6 +287,75 @@ describeMySql('POST /api/v1/transactions (MySQL)', () => {
     const retry = await post(credit, { id }).expect(201);
     expect(retry.body.id).toBe(id);
     await post(credit, { id, value: 11 }).expect(409);
+    expect(await balance()).toBe(110);
+  });
+
+  it('serializes concurrent requests and replays the original result after edits', async () => {
+    const operationKey = randomUUID();
+    const transactions = source.getRepository(TransactionsEntity);
+    const countBefore = await transactions.count();
+    const [first, concurrent] = await Promise.all([
+      post(credit, {}, operationKey).expect(201),
+      post(credit, {}, operationKey).expect(201),
+    ]);
+    expect(concurrent.body).toEqual(first.body);
+    expect(await transactions.count()).toBe(countBefore + 1);
+    expect(await balance()).toBe(110);
+
+    await transactions.update(first.body.id, { description: 'Edited later' });
+    const replay = await post(credit, {}, operationKey).expect(201);
+    expect(replay.body).toEqual(first.body);
+    await post(credit, { value: 11 }, operationKey).expect(409);
+    expect(await balance()).toBe(110);
+  });
+
+  it('scopes the same operation key to distinct authenticated owners', async () => {
+    const operationKey = randomUUID();
+    const first = await post(credit, {}, operationKey).expect(201);
+    const otherToken = new JwtService({ secret: jwtSecret }).sign({
+      payload: EncryptUtils.encrypt(
+        { id: otherUser.id, username: otherUser.username },
+        encryptionSecret,
+      ),
+    });
+    const second = await post(
+      otherCategory,
+      { account: otherAccount.id },
+      operationKey,
+      otherToken,
+    ).expect(201);
+    expect(second.body.id).not.toBe(first.body.id);
+    expect(second.body.owner).toBe(otherUser.id);
+    expect(await balance()).toBe(110);
+  });
+
+  it('replays terminal validation failures and rejects malformed keys', async () => {
+    await post(credit, {}, 'invalid').expect(400);
+    const operationKey = randomUUID();
+    const first = await post(otherCategory, {}, operationKey).expect(404);
+    const replay = await post(otherCategory, {}, operationKey).expect(404);
+    expect(replay.body).toEqual(first.body);
+    await post(credit, {}, operationKey).expect(409);
+    expect(await balance()).toBe(100);
+  });
+
+  it('rejects a category whose direction or availability changed since preview', async () => {
+    await post(credit, { expectedDirection: 'debit' }, randomUUID()).expect(
+      409,
+    );
+    const categories = source.getRepository(CategoriesEntity);
+    await categories.update(credit.id, { internal: true });
+    try {
+      await post(credit, { expectedDirection: 'credit' }, randomUUID()).expect(
+        409,
+      );
+    } finally {
+      await categories.update(credit.id, { internal: false });
+    }
+    expect(await balance()).toBe(100);
+    await post(credit, { expectedDirection: 'credit' }, randomUUID()).expect(
+      201,
+    );
     expect(await balance()).toBe(110);
   });
 });

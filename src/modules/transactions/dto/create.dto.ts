@@ -9,6 +9,7 @@ const CreateTransactionSchema = z.object({
   category: z.string(),
   date: z.string(),
   value: z.number(),
+  expectedDirection: z.enum(['credit', 'debit']).optional(),
 });
 
 export class CreateTransactionDTO extends createZodDto(
@@ -36,4 +37,8 @@ export class CreateTransactionDTO extends createZodDto(
   /** Transaction description */
   @ApiProperty()
   value: number;
+
+  /** Direction approved in an external client's transaction preview. */
+  @ApiPropertyOptional({ enum: ['credit', 'debit'] })
+  expectedDirection?: 'credit' | 'debit';
 }

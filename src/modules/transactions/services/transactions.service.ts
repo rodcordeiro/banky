@@ -1,11 +1,12 @@
 import {
   ConflictException,
+  HttpException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { FindManyOptions, MoreThan, Repository } from 'typeorm';
-import { randomUUID } from 'crypto';
+import { EntityManager, FindManyOptions, MoreThan, Repository } from 'typeorm';
+import { createHash, randomUUID } from 'crypto';
 
 import { BaseService } from '@/common/services/base.service';
 import { AccountsService } from '@/modules/accounts/services/accounts.service';
@@ -16,10 +17,16 @@ import { ParameterValuesService } from '@/modules/parameters/services/parameters
 import { PaginationService } from '@/core/paginate/paginate.service';
 
 import { TransactionsEntity } from '@/modules/transactions/entities/transactions.entity';
+import {
+  TransactionOperationEntity,
+  TransactionOperationFailure,
+} from '@/modules/transactions/entities/transaction-operation.entity';
 import { CreateTransactionDTO } from '@/modules/transactions/dto/create.dto';
 import { QueryTransactionsDTO } from '../dto/query.dto';
 import { CreateTransferTransactionDTO } from '../dto/transfer.dto';
 import { CreditPaymentTransactionDTO } from '../dto/credit.dto';
+
+type TransactionRegistration = CreateTransactionDTO & { owner: string };
 
 @Injectable()
 export class TransactionsService extends BaseService<TransactionsEntity> {
@@ -70,69 +77,152 @@ export class TransactionsService extends BaseService<TransactionsEntity> {
   }
 
   /** Registers the transaction and applies its balance change in one commit. */
-  async store(data: CreateTransactionDTO & { owner: string }) {
-    return this._repository.manager.transaction(async manager => {
-      const accounts = manager.getRepository(AccountsEntity);
-      const account = await accounts
-        .createQueryBuilder('account')
-        .where('account.id = :id AND account.owner = :owner', {
-          id: data.account,
-          owner: data.owner,
-        })
-        .setLock('pessimistic_write')
-        .getOne();
-      if (!account) throw new NotFoundException('Account not available');
+  async store(data: TransactionRegistration, operationKey?: string) {
+    if (!operationKey) {
+      return this._repository.manager.transaction(manager =>
+        this.register(manager, data),
+      );
+    }
 
-      const category = await manager
-        .getRepository(CategoriesEntity)
-        .createQueryBuilder('category')
-        .where('category.id = :id AND category.owner = :owner', {
-          id: data.category,
-          owner: data.owner,
-        })
-        .setLock('pessimistic_read')
-        .getOne();
-      if (!category) throw new NotFoundException('Category not available');
+    const fingerprint = createHash('sha256')
+      .update(
+        JSON.stringify([
+          data.id ?? null,
+          data.account,
+          data.category,
+          data.date,
+          data.description,
+          data.value,
+          data.expectedDirection ?? null,
+        ]),
+      )
+      .digest('hex');
+    const operationId = { owner: data.owner, operationKey };
+    const outcome = await this._repository.manager.transaction(
+      async manager => {
+        const operations = manager.getRepository(TransactionOperationEntity);
+        // This upsert leaves the existing fingerprint intact and takes an exclusive key lock.
+        await operations
+          .createQueryBuilder()
+          .insert()
+          .values({ ...operationId, fingerprint })
+          .orUpdate(['operation_key'])
+          .updateEntity(false)
+          .execute();
 
-      const transactions = manager.getRepository(TransactionsEntity);
-      const transaction = transactions.create(data);
-      try {
-        await transactions.insert(transaction);
-      } catch (error) {
-        if (error?.code !== 'ER_DUP_ENTRY') throw error;
-
-        // Existing clients can retry a creation using their own transaction ID.
-        const existing = data.id
-          ? await transactions
-              .createQueryBuilder('entry')
-              .where('entry.id = :id AND entry.owner = :owner', data)
-              .andWhere(
-                'entry.account = :account AND entry.category = :category',
-                data,
-              )
-              .setLock('pessimistic_read')
-              .getOne()
-          : null;
-        if (
-          existing &&
-          existing.description === data.description &&
-          existing.value === data.value &&
-          sameTransactionDate(existing.date, data.date)
-        ) {
-          return transactions.merge(existing, {
-            owner: data.owner,
-            account: data.account,
-            category: data.category,
-          });
+        const previous = await operations.findOneByOrFail(operationId);
+        if (previous.fingerprint !== fingerprint) {
+          throw new ConflictException(
+            'Idempotency key belongs to different data',
+          );
         }
-        throw new ConflictException('Transaction already exists');
-      }
+        if (previous.result) return { result: previous.result };
+        if (previous.failure) return { failure: previous.failure };
 
-      await accounts.update(account.id, {
-        ammount: account.ammount + data.value * (category.positive ? 1 : -1),
-      });
-      return transaction;
+        let result: TransactionsEntity;
+        try {
+          result = await this.register(manager, data);
+        } catch (error) {
+          if (
+            !(
+              error instanceof NotFoundException ||
+              error instanceof ConflictException
+            )
+          ) {
+            throw error;
+          }
+          const failure: TransactionOperationFailure = {
+            status: error.getStatus(),
+            response: error.getResponse(),
+          };
+          await operations.update(operationId, { failure });
+          return { failure };
+        }
+        await operations.update(operationId, { result });
+        return { result };
+      },
+    );
+
+    if (outcome.failure) {
+      throw new HttpException(outcome.failure.response, outcome.failure.status);
+    }
+    return outcome.result;
+  }
+
+  /** Applies a validated registration within the caller's transaction. */
+  private async register(
+    manager: EntityManager,
+    data: TransactionRegistration,
+  ) {
+    const accounts = manager.getRepository(AccountsEntity);
+    const account = await accounts
+      .createQueryBuilder('account')
+      .where('account.id = :id AND account.owner = :owner', {
+        id: data.account,
+        owner: data.owner,
+      })
+      .setLock('pessimistic_write')
+      .getOne();
+    if (!account) throw new NotFoundException('Account not available');
+
+    const category = await manager
+      .getRepository(CategoriesEntity)
+      .createQueryBuilder('category')
+      .where('category.id = :id AND category.owner = :owner', {
+        id: data.category,
+        owner: data.owner,
+      })
+      .setLock('pessimistic_read')
+      .getOne();
+    if (!category) throw new NotFoundException('Category not available');
+    if (
+      data.expectedDirection &&
+      (category.internal ||
+        data.expectedDirection !== (category.positive ? 'credit' : 'debit'))
+    ) {
+      throw new ConflictException(
+        'Category no longer matches the transaction preview',
+      );
+    }
+
+    const transactions = manager.getRepository(TransactionsEntity);
+    const transaction = transactions.create(data);
+    try {
+      await transactions.insert(transaction);
+    } catch (error) {
+      if (error?.code !== 'ER_DUP_ENTRY') throw error;
+
+      // Existing clients can retry a creation using their own transaction ID.
+      const existing = data.id
+        ? await transactions
+            .createQueryBuilder('entry')
+            .where('entry.id = :id AND entry.owner = :owner', data)
+            .andWhere(
+              'entry.account = :account AND entry.category = :category',
+              data,
+            )
+            .setLock('pessimistic_read')
+            .getOne()
+        : null;
+      if (
+        existing &&
+        existing.description === data.description &&
+        existing.value === data.value &&
+        sameTransactionDate(existing.date, data.date)
+      ) {
+        return transactions.merge(existing, {
+          owner: data.owner,
+          account: data.account,
+          category: data.category,
+        });
+      }
+      throw new ConflictException('Transaction already exists');
+    }
+
+    await accounts.update(account.id, {
+      ammount: account.ammount + data.value * (category.positive ? 1 : -1),
     });
+    return transaction;
   }
 
   async uncategorized({ owner }: { owner: string }) {
