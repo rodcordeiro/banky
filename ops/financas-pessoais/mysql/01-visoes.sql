@@ -21,8 +21,8 @@ SELECT
   COALESCE(
     CAST(
       JSON_UNQUOTE(JSON_EXTRACT(
-        '__BANKY_DATE_OVERRIDES_JSON__',
-        CONCAT('$."', entry.transaction_id, '"')
+        CONVERT(UNHEX('__BANKY_DATE_OVERRIDES_HEX__') USING utf8mb4),
+        CONCAT('$.', JSON_QUOTE(entry.transaction_id))
       )) AS DATE
     ),
     CASE
@@ -57,7 +57,7 @@ FROM (
     c.name AS category_name,
     a.id AS account_id,
     a.name AS account_name,
-    CAST(ABS(t.value) AS DECIMAL(20, 2)) AS amount,
+    CAST(ABS(t.value) AS DECIMAL(30, 10)) AS amount,
     c.positive,
     CASE
       WHEN c.classification IN ('essencial', 'importante', 'opcional', 'nao_controlavel')
@@ -67,7 +67,10 @@ FROM (
     CASE
       WHEN c.internal = 1 THEN 0
       WHEN JSON_CONTAINS('__BANKY_LEGACY_INTERNAL_CATEGORY_IDS_JSON__', JSON_QUOTE(c.id)) THEN 0
-      WHEN JSON_CONTAINS('__BANKY_LEGACY_INTERNAL_TRANSACTION_IDS_JSON__', JSON_QUOTE(t.id)) THEN 0
+      WHEN JSON_CONTAINS(
+        CONVERT(UNHEX('__BANKY_LEGACY_INTERNAL_TRANSACTION_IDS_HEX__') USING utf8mb4),
+        JSON_QUOTE(t.id)
+      ) THEN 0
       WHEN EXISTS (
         SELECT 1
         FROM bk_tb_parameter_values AS v
